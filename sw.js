@@ -1,5 +1,5 @@
 /* 重写版 Service Worker：网络优先 + 只缓存成功响应 */
-const CACHE = 'kaoyan-rw-v5';
+const CACHE = 'kaoyan-rw-v6';
 const ASSETS = [
   'index.html', 'app.css', 'core.js', 'ui-pc.js', 'ui-mobile.js',
   'manifest.json',

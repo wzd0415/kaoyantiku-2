@@ -14,6 +14,21 @@
 <body>
 <div id="root"></div>
 
+<div id="bootMask" style="display:none;position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.82);
+  color:#fff;font:14px/1.7 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;
+  align-items:center;justify-content:center;flex-direction:column;gap:14px;padding:24px;text-align:center">
+  <div style="font-size:15px;opacity:.9">首次加载数据</div>
+  <div id="bootPct" style="font-size:34px;font-weight:700;font-variant-numeric:tabular-nums">0%</div>
+  <div style="width:min(320px,70vw);height:6px;background:rgba(255,255,255,.18);border-radius:99px;overflow:hidden">
+    <div id="bootFill" style="height:100%;width:0;background:#07C160;transition:width .3s"></div>
+  </div>
+  <div id="bootStages" style="font-size:12px;opacity:.7;line-height:2;min-height:44px">
+    <div>题库 <span id="bankPct">0%</span></div>
+    <div>判分模型 <span id="modelPct">0%</span></div>
+  </div>
+  <div id="bootTip" style="font-size:12px;opacity:.55;max-width:320px">共约 24MB，只需一次；之后打开不再下载</div>
+</div>
+
 <script src="core.js"></script>
 <script>
 (function () {
@@ -54,19 +69,66 @@
   }
 
   async function boot() {
+    var mask = document.getElementById('bootMask');
+    var pctEl = document.getElementById('bootPct');
+    var fillEl = document.getElementById('bootFill');
+    var bankPct = document.getElementById('bankPct');
+    var modelPct = document.getElementById('modelPct');
+    var tipEl = document.getElementById('bootTip');
+
+    var bankDone = 0, modelDone = 0, modelPctVal = 0;
+    var needBank = false;
+
+    function refresh(total) {
+      var overall = Math.round((bankDone * 0.3) + (modelPctVal * 0.7));
+      if (bankDone === 100 && modelDone === 100) overall = 100;
+      pctEl.textContent = overall + '%';
+      fillEl.style.width = overall + '%';
+    }
+
+    function show() { mask.style.display = 'flex'; }
+    function hide(delay) { setTimeout(function () { mask.style.display = 'none'; }, delay || 300); }
+
     App.Bank.load();
     App.Stats.load();
     App.Settings.load();
+    needBank = !App.Bank.questions().length;
+
     await loadUI(isPC());
-    mount();                       // 先用本地已有的题库渲染，不等待网络
+    mount();
 
-    // 判分模型延后加载：先让界面和键盘逻辑跑起来，空闲时再下模型
-    setTimeout(function () { App.Semantic.init(); }, 2500);
+    // 阶段一：题库包（仅当本地没有题库时才需要）
+    if (needBank) {
+      show();
+      bankDone = 0;
+      await App.Bank.loadPack(function (p) { bankDone = p; bankPct.textContent = p + '%'; refresh(); });
+      bankPct.textContent = '100%';
+      if (bankDone !== 100) { bankDone = 100; }
+      loadUI(isPC()).then(mount);
+    } else {
+      bankDone = 100; bankPct.textContent = '已缓存';
+    }
 
-    App.Bank.loadPack().then(function (changed) {
-      if (!changed) return;
-      loadUI(isPC()).then(mount);  // 题库包到了再重渲染一次
-    });
+    // 阶段二：判分模型（延后一点，先让界面可交互）
+    setTimeout(function () {
+      show();
+      App.Semantic.onProgress(function (pct) {
+        if (App.Semantic.status === 'ready') return;
+        modelPctVal = pct; modelPct.textContent = pct + '%'; refresh();
+      });
+      App.Semantic.onChange(function (st) {
+        if (st === 'ready') {
+          modelDone = 100; modelPctVal = 100; modelPct.textContent = '100%';
+          tipEl.textContent = '就绪';
+          refresh(); hide(500);
+        } else if (st === 'failed') {
+          modelDone = 100; modelPctVal = 100; modelPct.textContent = '未加载';
+          tipEl.textContent = '模型未加载，已改用字面判分（可正常使用）';
+          hide(1500);
+        }
+      });
+      App.Semantic.init();
+    }, 1200);
 
     var timer = null;
     window.addEventListener('resize', function () {

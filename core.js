@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION = 'v1.6.2 · 2026-11-28';
+  const VERSION = 'v1.9.1 · 2026-11-28';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
   const LS_SET = 'kaoyanQuizSettings_v1';
@@ -120,11 +120,32 @@
       try { localStorage.setItem(LS_BANK, JSON.stringify(this.data)); } catch (e) {}
     },
 
-    async loadPack() {
+    async loadPack(onProgress) {
       try {
         const res = await fetch('./bank-pack.json', { cache: 'force-cache' });
         if (!res.ok) return false;
-        const pack = await res.json();
+
+        let pack;
+        const total = Number(res.headers.get('content-length') || 0);
+        if (res.body && res.body.getReader && total > 0) {
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let received = 0, text = '';
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            received += value.length;
+            text += decoder.decode(value, { stream: true });
+            if (onProgress) onProgress(Math.min(99, Math.round(received / total * 100)));
+          }
+          text += decoder.decode();
+          if (onProgress) onProgress(100);
+          pack = JSON.parse(text);
+        } else {
+          if (onProgress) onProgress(50);
+          pack = await res.json();
+          if (onProgress) onProgress(100);
+        }
         if (!pack || !Array.isArray(pack.questions)) return false;
         if (pack.vec) Semantic.usePackVectors(pack.vec, pack.sig);
         if (!this.data.questions.length) {
@@ -271,6 +292,9 @@
   const Semantic = {
     status: 'idle',            // idle | loading | ready | failed
     listeners: [],
+    progressListeners: [],
+    onProgress(fn) { this.progressListeners.push(fn); },
+    notifyProgress(p) { this.progressListeners.forEach((f) => { try { f(p); } catch (e) {} }); },
     onChange(fn) { this.listeners.push(fn); },
     setStatus(s) { this.status = s; this.listeners.forEach((f) => { try { f(s); } catch (e) {} }); },
     label() {
@@ -296,9 +320,26 @@
         const mod = await import(this.CDN);
         mod.env.allowLocalModels = false;
         mod.env.remoteHost = this.MIRROR;
+        const files = new Map();
         this.pipe = await mod.pipeline('feature-extraction', this.MODEL, {
           dtype: 'q8',
-          session_options: { graphOptimizationLevel: 'basic' }
+          session_options: { graphOptimizationLevel: 'basic' },
+          progress_callback: (data) => {
+            try {
+              if (data && data.status === 'progress' && data.file) {
+                files.set(data.file, { loaded: data.loaded || 0, total: data.total || 0 });
+                let loaded = 0, total = 0;
+                files.forEach((v) => { loaded += v.loaded; total += v.total; });
+                const pct = total ? Math.min(99, Math.round(loaded / total * 100)) : 0;
+                this.notifyProgress(pct);
+              } else if (data && data.status === 'done' && data.file) {
+                files.set(data.file, { loaded: data.total || 1, total: data.total || 1 });
+                let loaded = 0, total = 0;
+                files.forEach((v) => { loaded += v.loaded; total += v.total; });
+                this.notifyProgress(total ? Math.min(99, Math.round(loaded / total * 100)) : 99);
+              }
+            } catch (e) {}
+          }
         });
         this.setStatus('ready');
         this.precomputeMissing();
@@ -587,8 +628,21 @@
     return { added, updated, skipped };
   }
 
+  async function forceUpdate() {
+    try {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
+    } catch (e) {}
+    try {
+      const keys = await caches.keys();
+      // 只清页面缓存，保留 transformers-cache（模型 23MB 不重下）
+      await Promise.all(keys.filter((k) => k.indexOf('kaoyan') === 0).map((k) => caches.delete(k)));
+    } catch (e) {}
+    location.reload(true);
+  }
+
   window.App = {
-    VERSION, Bank, Stats, Settings, Semantic,
+    VERSION, forceUpdate, Bank, Stats, Settings, Semantic,
     grade, gradeSync, splitPoints, plainText, escapeHtml, shuffle,
     buildDocText, buildDocFile, parseDocText, importQuestions,
     bigrams, literalCoverage

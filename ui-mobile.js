@@ -8,16 +8,30 @@
   const CSS = `
   .m-app{height:100dvh;display:flex;flex-direction:column;background:#fff}
   .m-head{flex:0 0 auto;display:flex;align-items:center;gap:8px;background:#F7F7F7;
-    border-bottom:.5px solid #E5E5E5;padding:12px 16px;font-size:16px;font-weight:600}
+    border-bottom:.5px solid #E5E5E5;padding:0 16px;font-size:16px;font-weight:600;height:50px}
   .m-head .back{color:#666;font-size:20px;line-height:1;padding:0 6px 0 0}
   .m-head .meta{margin-left:auto;font-size:13px;font-weight:400;color:#999}
   .m-head .act{margin-left:auto;font-size:14px;font-weight:400;color:#07C160;padding:4px 6px}
   .m-head .act + .act{margin-left:6px}
   .m-body{flex:1 1 auto;min-height:0;overflow-y:auto;background:#fff}
   .m-nav{flex:0 0 auto;display:flex;background:#F7F7F7;border-top:.5px solid #E5E5E5;
-    padding-bottom:env(safe-area-inset-bottom)}
-  .m-nav button{flex:1;padding:8px 0 6px;font-size:11px;color:#7A7A7A}
+    padding-bottom:env(safe-area-inset-bottom);height:50px}
+  .m-nav button{flex:1;display:flex;align-items:center;justify-content:center;font-size:15px;color:#7A7A7A}
   .m-nav button.on{color:#07C160}
+  .m-result-head{display:flex;align-items:baseline;gap:10px;margin:6px 0 14px}
+  .m-result-head .num{font-size:40px;font-weight:700}
+  .m-result-head .num.ok{color:#07C160}
+  .m-result-head .num.bad{color:#FA5151}
+  .m-result-head .lbl{font-size:13px;color:#999}
+  .m-result-stat{display:flex;gap:18px;font-size:13px;color:#666;padding:0 0 14px;border-bottom:.5px solid #F0F0F0}
+  .m-result-stat b{color:#191919}
+  .m-result-list{border-bottom:.5px solid #F0F0F0;border-top:.5px solid #F0F0F0}
+  .m-result-row{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:.5px solid #F5F5F5;font-size:14px}
+  .m-result-row .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .m-result-row .s{font-weight:600}
+  .m-result-row .s.ok{color:#07C160}
+  .m-result-row .s.bad{color:#FA5151}
+  .std-box.own{background:#F7FBF8;border-left:3px solid #07C160}
   .m-app.in-session .m-nav{display:none}
   .m-app.in-session .m-composer{display:flex}
   .m-composer{display:none;flex:0 0 auto;align-items:flex-end;gap:8px;
@@ -76,7 +90,7 @@
     tab: 'quiz', screen: 'list',
     quiz: [], idx: 0, results: [],
     recite: [], rIdx: 0, rShow: false,
-    keyword: '', editing: null, busy: false, dataText: '',
+    keyword: '', editing: null, busy: false, dataText: '', answers: {},
     filter: { subject: 'all', chapter: 'all', type: 'all', origOnly: false },
   };
 
@@ -191,7 +205,7 @@
       const isQuiz = state.screen === 'quiz';
       const back = el('button', 'back', '‹');
       back.onclick = () => {
-        if (isQuiz) { state.quiz = []; state.results = []; state.idx = 0; }
+        if (isQuiz) { state.quiz = []; state.results = []; state.idx = 0; state.answers = {}; }
         else { state.recite = []; state.rIdx = 0; state.rShow = false; }
         state.screen = 'list';
         render();
@@ -236,7 +250,7 @@
       const b = el('button', state.tab === k ? 'on' : '', label);
       b.onclick = () => {
         if (k !== state.tab) {
-          state.quiz = []; state.results = []; state.idx = 0;
+          state.quiz = []; state.results = []; state.idx = 0; state.answers = {};
           state.recite = []; state.rIdx = 0; state.rShow = false;
         }
         state.tab = k; state.screen = 'list';
@@ -248,6 +262,7 @@
   }
 
   function renderScreen() {
+    if (state.screen === 'result') return renderResult();
     if (state.screen === 'quiz') return renderQuiz();
     if (state.screen === 'recite') return renderRecite();
     if (state.screen === 'editor') return renderEditor();
@@ -295,6 +310,10 @@
         '<span class="badge ' + (res.pass ? 'green' : '') + '">' + (res.pass ? '达标' : '未达标') + '</span>';
       wrap.appendChild(score);
       wrap.appendChild(detailLine(res));
+      if (state.answers[state.idx]) {
+        wrap.appendChild(el('div', 'qmeta', '你的答案'));
+        wrap.appendChild(el('div', 'std-box own', state.answers[state.idx]));
+      }
       wrap.appendChild(el('div', 'qmeta', '标准答案'));
       wrap.appendChild(el('div', 'std-box', q.answer || ''));
       const actions = el('div', 'm-actions');
@@ -349,6 +368,7 @@
     if (!val) { alert('先写点答案'); return; }
     const q = state.quiz[state.idx];
     state.busy = true; render();
+    state.answers[state.idx] = val;
     const res = await App.grade(val, q.answer || '');
     state.results[state.idx] = res;
     Stats.record(q.id, res.score, res.pass);
@@ -360,12 +380,46 @@
 
   function nextQuestion() {
     if (state.idx < state.quiz.length - 1) { state.idx += 1; render(); }
-    else {
-      const avg = Math.round(state.results.reduce((s, r) => s + (r ? r.score : 0), 0) / state.results.length);
-      alert('本轮结束，平均 ' + avg + ' 分');
-      state.quiz = []; state.results = []; state.idx = 0; state.screen = 'list';
-      render();
-    }
+    else { state.screen = 'result'; render(); }
+  }
+
+  /* ---------- 结果页 ---------- */
+  function renderResult() {
+    const wrap = el('div', 'm-pad');
+    const scores = state.results.map((r) => (r ? r.score : 0));
+    const avg = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
+    const pass = state.results.filter((r) => r && r.pass).length;
+
+    const head = el('div', 'm-result-head');
+    head.innerHTML = '<span class="num ' + (avg >= 50 ? 'ok' : 'bad') + '">' + avg + '</span>' +
+      '<span class="lbl">平均分</span>';
+    wrap.appendChild(head);
+
+    const stat = el('div', 'm-result-stat');
+    stat.innerHTML = '<span>达标 <b>' + pass + '</b> / ' + state.quiz.length + '</span>' +
+      '<span>最佳 <b>' + (scores.length ? Math.max.apply(null, scores) : 0) + '</b></span>' +
+      '<span>最低 <b>' + (scores.length ? Math.min.apply(null, scores) : 0) + '</b></span>';
+    wrap.appendChild(stat);
+
+    const list = el('div', 'm-result-list');
+    state.quiz.forEach((q, i) => {
+      const res = state.results[i];
+      const row = el('div', 'm-result-row');
+      row.innerHTML = '<span class="t">' + (i + 1) + '. ' + escapeHtml(String(q.question || '').slice(0, 20)) +
+        '</span><span class="s ' + (res && res.pass ? 'ok' : 'bad') + '">' + (res ? res.score : '-') + '</span>';
+      row.onclick = () => { state.idx = i; state.screen = 'quiz'; render(); };
+      list.appendChild(row);
+    });
+    wrap.appendChild(list);
+
+    const actions = el('div', 'm-actions');
+    const again = el('button', 'btn btn-primary', '再来一轮');
+    again.onclick = () => { state.quiz = []; state.results = []; state.idx = 0; state.answers = {}; state.screen = 'list'; render(); };
+    const back = el('button', 'btn', '返回科目');
+    back.onclick = () => { state.quiz = []; state.results = []; state.idx = 0; state.answers = {}; state.screen = 'list'; render(); };
+    actions.appendChild(again); actions.appendChild(back);
+    wrap.appendChild(actions);
+    return wrap;
   }
 
   /* ---------- 背题 ---------- */
@@ -676,6 +730,10 @@
     ms.style.background = 'transparent';
     ms.style.color = App.Semantic.status === 'ready' ? '#07C160' : (App.Semantic.status === 'failed' ? '#FA5151' : '#999');
     wrap.appendChild(ms);
+
+    const upd = el('button', 'btn m-btn-solo', '↻ 刷新到最新版');
+    upd.onclick = () => { if (confirm('清除页面缓存并刷新？模型缓存保留')) App.forceUpdate(); };
+    wrap.appendChild(upd);
 
     const ver = el('div', 'm-sec', (App.VERSION || '') + ' · 共 ' + Bank.questions().length + ' 题');
     ver.style.textAlign = 'center';
