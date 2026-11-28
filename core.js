@@ -5,6 +5,7 @@
 (function () {
   'use strict';
 
+  const VERSION = 'v1.0.0 · 2026-11-28';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
 
@@ -237,5 +238,5 @@
     return shuffle(pool).slice(0, num);
   }
 
-  window.App = { Bank, Stats, grade, splitPoints, plainText, escapeHtml, shuffle, buildQuiz, bigrams, literalCoverage };
+  window.App = { VERSION, Bank, Stats, grade, splitPoints, plainText, escapeHtml, shuffle, buildQuiz, bigrams, literalCoverage };
 })();
