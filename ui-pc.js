@@ -1,10 +1,9 @@
 /* ============================================================
    ui-pc.js —— 电脑端界面（≥ 768px）
-   三栏：图标 64 / 列表 300 / 详情自适应
    ============================================================ */
 (function () {
   'use strict';
-  const { Bank, Stats, grade, escapeHtml } = App;
+  const { Bank, Stats, Settings, escapeHtml } = App;
 
   const CSS = `
   .p-app{display:grid;grid-template-columns:64px 300px minmax(0,1fr);height:100dvh;overflow:hidden;background:#fff}
@@ -13,17 +12,25 @@
   .p-rail button{width:48px;padding:10px 0;border-radius:6px;color:#7A7A7A;font-size:11px}
   .p-rail button.on{color:#07C160;background:#F2FBF5}
   .p-list{border-right:.5px solid #E5E5E5;display:flex;flex-direction:column;min-height:0}
-  .p-list-head{padding:12px 16px;border-bottom:.5px solid #E5E5E5;font-size:15px;font-weight:600;
-    background:#F7F7F7;display:flex;align-items:center;gap:8px}
-  .p-list-head .act{margin-left:auto;font-size:13px;font-weight:400;color:#07C160}
+  .p-list-head{padding:10px 12px;border-bottom:.5px solid #E5E5E5;font-size:15px;font-weight:600;
+    background:#F7F7F7;display:flex;align-items:center;gap:6px}
+  .p-list-head .act{margin-left:auto;font-size:12px;font-weight:400;color:#07C160;padding:4px 6px}
+  .p-list-head .act.gray{color:#666}
   .p-list-body{flex:1;overflow-y:auto}
   .p-item{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #F2F2F2;cursor:pointer}
   .p-item:hover{background:#F9F9F9}
   .p-item.on{background:#F2FBF5}
   .p-item .t{flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .p-item .s{font-size:12px;color:#999}
-  .p-search{padding:10px 12px;border-bottom:.5px solid #E5E5E5}
-  .p-search input{width:100%;padding:8px 10px;border:.5px solid #E5E5E5;border-radius:6px;font-size:14px}
+  .p-search{padding:8px 12px;border-bottom:.5px solid #E5E5E5}
+  .p-filters{display:flex;gap:6px;padding:8px 10px;border-bottom:.5px solid #E5E5E5;flex-wrap:wrap;align-items:center;background:#FCFCFC}
+  .p-filters select{flex:1 1 30%;min-width:0;padding:6px 6px;border:.5px solid #E5E5E5;border-radius:6px;font-size:12px;background:#fff}
+  .p-orig{display:flex;align-items:center;gap:4px;font-size:12px;color:#666;white-space:nowrap}
+  .p-vecbar{padding:8px 12px;border-bottom:.5px solid #E5E5E5;background:#FCFCFC}
+  .p-vecline{display:flex;justify-content:space-between;font-size:11px;color:#999;margin-bottom:4px}
+  .p-vectrack{height:4px;background:#EFEFEF;border-radius:2px;overflow:hidden}
+  .p-vecfill{height:100%;background:#07C160;transition:width .3s}
+  .p-search input{width:100%;padding:7px 10px;border:.5px solid #E5E5E5;border-radius:6px;font-size:13px}
   .p-detail{display:flex;flex-direction:column;min-height:0;min-width:0}
   .p-detail-head{padding:12px 20px;border-bottom:.5px solid #E5E5E5;font-size:15px;font-weight:600;
     background:#F7F7F7;display:flex;align-items:center;gap:10px}
@@ -36,6 +43,7 @@
   .p-score .num{font-size:32px;font-weight:700}
   .p-score .num.ok{color:#07C160}
   .p-score .num.bad{color:#FA5151}
+  .p-score .engine{font-size:12px;color:#BBB}
   .p-empty{height:100%;display:flex;align-items:center;justify-content:center;color:#999;font-size:14px}
   .p-quiz .qtext{margin:10px 0 16px}
   .p-field{margin-bottom:14px}
@@ -44,16 +52,35 @@
     width:100%;padding:9px 11px;border:.5px solid #E5E5E5;border-radius:6px;font-size:14px;line-height:1.6;background:#fff}
   .p-field textarea{min-height:110px;resize:vertical}
   .p-check{display:flex;align-items:center;gap:8px;font-size:14px;color:#333}
-  .p-actions{display:flex;gap:10px;margin-top:16px}
+  .p-actions{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
   .p-stat-row{display:flex;justify-content:space-between;padding:11px 20px;border-bottom:1px solid #F2F2F2}
   .p-stat-row .k{font-size:14px}
   .p-stat-row .v{font-size:13px;color:#999}
+  /* 弹窗 */
+  .p-mask{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:60}
+  .p-modal{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(680px,92vw);
+    max-height:86vh;background:#fff;border-radius:10px;z-index:61;display:flex;flex-direction:column;
+    box-shadow:0 20px 60px rgba(0,0,0,.25)}
+  .p-modal-h{display:flex;align-items:center;padding:14px 18px;border-bottom:.5px solid #E5E5E5;
+    font-size:16px;font-weight:600}
+  .p-modal-h .x{margin-left:auto;color:#999;font-size:18px;padding:0 4px}
+  .p-modal-b{padding:16px 18px;overflow-y:auto}
+  .p-modal-f{padding:12px 18px;border-top:.5px solid #E5E5E5;display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+  .p-chips{display:flex;gap:8px;flex-wrap:wrap}
+  .p-chip{padding:6px 14px;border-radius:6px;background:#F2F2F2;font-size:14px;color:#333}
+  .p-chip.on{background:#07C160;color:#fff}
+  .p-range{width:100%;accent-color:#07C160}
+  .p-textarea{width:100%;min-height:240px;padding:10px;border:.5px solid #E5E5E5;border-radius:6px;
+    font-size:13px;line-height:1.7;resize:vertical;font-family:inherit}
+  .p-hint{font-size:12px;color:#999;margin-top:8px;line-height:1.7}
   `;
 
   const state = {
     tab: 'quiz', quiz: [], idx: 0, results: [],
     recite: [], rIdx: 0, rShow: false,
-    keyword: '', editing: null, statsSel: null
+    keyword: '', editing: null, statsSel: null,
+    filter: { subject: 'all', chapter: 'all', type: 'all', origOnly: false },
+    busy: false
   };
 
   let rootEl = null;
@@ -73,6 +100,124 @@
     return n;
   };
 
+  /* ---------------- 弹窗 ---------------- */
+  function openModal(title, buildBody, footer) {
+    closeModal();
+    const mask = el('div', 'p-mask');
+    mask.onclick = closeModal;
+    const box = el('div', 'p-modal');
+    const h = el('div', 'p-modal-h');
+    h.appendChild(document.createTextNode(title));
+    const x = el('button', 'x', '✕');
+    x.onclick = closeModal;
+    h.appendChild(x);
+    const b = el('div', 'p-modal-b');
+    buildBody(b);
+    const f = el('div', 'p-modal-f');
+    footer(f);
+    box.appendChild(h); box.appendChild(b); box.appendChild(f);
+    document.body.appendChild(mask);
+    document.body.appendChild(box);
+  }
+
+  function closeModal() {
+    document.querySelectorAll('.p-mask,.p-modal').forEach((n) => n.remove());
+  }
+
+  function openSettings() {
+    const s = Settings.data;
+    openModal('答题设置', (body) => {
+      const l1 = el('div', 'p-field');
+      const label = el('label', '', '本轮题数');
+      const val = el('b', '', String(s.count));
+      label.appendChild(document.createTextNode(' '));
+      label.appendChild(val);
+      label.appendChild(document.createTextNode(' 题'));
+      const range = document.createElement('input');
+      range.type = 'range'; range.min = '1'; range.max = '20'; range.value = s.count;
+      range.className = 'p-range';
+      range.oninput = () => { s.count = Number(range.value); val.textContent = s.count; };
+      l1.appendChild(label); l1.appendChild(range);
+      body.appendChild(l1);
+
+      const l2 = el('div', 'p-field');
+      l2.appendChild(el('label', '', '题型'));
+      const chips = el('div', 'p-chips');
+      [['all', '全部'], ['名词解释', '名词解释'], ['简答题', '简答题'], ['论述题', '论述题']].forEach(([v, t]) => {
+        const c = el('button', 'p-chip' + (s.type === v ? ' on' : ''), t);
+        c.onclick = () => { s.type = v; chips.querySelectorAll('.p-chip').forEach((n) => n.classList.remove('on')); c.classList.add('on'); };
+        chips.appendChild(c);
+      });
+      l2.appendChild(chips);
+      body.appendChild(l2);
+
+      const l3 = el('div', 'p-field');
+      const cbLabel = el('label', 'p-check');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.checked = !!s.origOnly;
+      cb.onchange = () => { s.origOnly = cb.checked; };
+      cbLabel.appendChild(cb);
+      cbLabel.appendChild(document.createTextNode('只抽原题'));
+      l3.appendChild(cbLabel);
+      body.appendChild(l3);
+    }, (foot) => {
+      const ok = el('button', 'btn btn-primary', '完成');
+      ok.onclick = () => { Settings.save(); closeModal(); render(); };
+      foot.appendChild(ok);
+    });
+  }
+
+  function openData() {
+    openModal('题库导入 / 导出', (body) => {
+      const ta = document.createElement('textarea');
+      ta.className = 'p-textarea';
+      ta.placeholder = '粘贴题库文本（章节 / 题型 / 题目 / 答案 / 原题），或点下方「导出」先看看格式';
+      body.appendChild(ta);
+      const hint = el('div', 'p-hint',
+        '格式与之前一致：每段以「章节：」「题型：」「题目：」「答案：」开头，答案可多行，原题额外一行「原题：是」；题目之间用空行分隔。');
+      body.appendChild(hint);
+
+      const exp = el('button', 'btn', '导出为 .doc');
+      exp.onclick = () => {
+        ta.value = App.buildDocText();
+      };
+      const dl = el('button', 'btn', '下载 .doc');
+      dl.onclick = () => {
+        const blob = new Blob([App.buildDocFile()], { type: 'application/msword' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = '题库_' + Stats.todayKey() + '.doc';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+      };
+      const copy = el('button', 'btn', '复制文本');
+      copy.onclick = () => {
+        ta.select();
+        try { document.execCommand('copy'); } catch (e) {}
+      };
+      const row = el('div', 'p-actions');
+      row.appendChild(exp); row.appendChild(dl); row.appendChild(copy);
+      body.appendChild(row);
+
+      const doImport = (mode) => {
+        const parsed = App.parseDocText(ta.value);
+        if (!parsed.length) { alert('没有解析到题目'); return; }
+        const res = App.importQuestions(parsed, mode);
+        alert('导入完成：新增 ' + res.added + ' 题，更新 ' + res.updated + ' 题，跳过 ' + res.skipped + ' 题');
+        closeModal(); render();
+      };
+
+      const foot = document.querySelector('.p-modal-f');
+      const add = el('button', 'btn btn-primary', '导入（追加）');
+      add.onclick = () => doImport('append');
+      const rep = el('button', 'btn', '导入（覆盖）');
+      rep.style.color = '#FA5151';
+      rep.onclick = () => { if (confirm('覆盖会先清空现有题库，确定？')) doImport('replace'); };
+      foot.appendChild(rep); foot.appendChild(add);
+    }, () => {});
+  }
+
+  /* ---------------- 渲染 ---------------- */
   function render() {
     const app = el('div', 'p-app');
     app.appendChild(renderRail());
@@ -95,7 +240,6 @@
       const b = el('button', state.tab === k ? 'on' : '', label);
       b.onclick = () => {
         if (k !== state.tab) {
-          // 离开答题/背题即退出本轮，回到科目列表
           state.quiz = []; state.results = []; state.idx = 0;
           state.recite = []; state.rIdx = 0; state.rShow = false;
         }
@@ -104,23 +248,43 @@
       };
       rail.appendChild(b);
     });
+    const spacer = el('div', '');
+    spacer.style.marginTop = 'auto';
+    rail.appendChild(spacer);
+
+    const ms = el('div', '', App.Semantic.label());
+    ms.style.fontSize = '9px';
+    ms.style.lineHeight = '1.3';
+    ms.style.textAlign = 'center';
+    ms.style.padding = '0 4px 4px';
+    ms.style.color = App.Semantic.status === 'ready' ? '#07C160' : (App.Semantic.status === 'failed' ? '#FA5151' : '#BBB');
+    rail.appendChild(ms);
+
     const ver = el('div', '', App.VERSION || '');
-    ver.style.marginTop = 'auto';
-    ver.style.fontSize = '10px';
-    ver.style.color = '#BBB';
+    ver.style.fontSize = '9px';
+    ver.style.color = '#CCC';
     ver.style.textAlign = 'center';
-    ver.style.padding = '0 4px';
+    ver.style.padding = '0 4px 6px';
     rail.appendChild(ver);
     return rail;
   }
 
-  /* ---------- 中间列表 ---------- */
   function renderList() {
     const wrap = el('div', 'p-list');
     const head = el('div', 'p-list-head');
     const titles = { quiz: '答题', recite: '背题', bank: '题库', stats: '统计' };
-    head.appendChild(document.createTextNode(titles[state.tab]));
+    const inSession = (state.tab === 'quiz' && state.quiz.length) || (state.tab === 'recite' && state.recite.length);
+    head.appendChild(document.createTextNode(inSession ? '习题列表' : titles[state.tab]));
+
+    if ((state.tab === 'quiz' || state.tab === 'recite') && !inSession) {
+      const setBtn = el('button', 'act', '⚙ 设置');
+      setBtn.onclick = openSettings;
+      head.appendChild(setBtn);
+    }
     if (state.tab === 'bank') {
+      const imp = el('button', 'act gray', '⇅ 导入/导出');
+      imp.onclick = openData;
+      head.appendChild(imp);
       const add = el('button', 'act', '+ 新增');
       add.onclick = () => { state.editing = newQuestion(); render(); };
       head.appendChild(add);
@@ -128,18 +292,17 @@
     wrap.appendChild(head);
 
     const body = el('div', 'p-list-body');
-
     const activeList = state.tab === 'quiz' ? state.quiz : (state.tab === 'recite' ? state.recite : []);
 
     if ((state.tab === 'quiz' || state.tab === 'recite') && activeList.length) {
-      // 答题/背题进行中：只显示本轮题目
       activeList.forEach((q, i) => {
         const cur = state.tab === 'quiz' ? state.idx : state.rIdx;
         const row = el('div', 'p-item' + (i === cur ? ' on' : ''));
         row.innerHTML = '<div class="t">' + (i + 1) + '. ' + escapeHtml(String(q.question || '').slice(0, 18)) + '</div>';
         row.onclick = () => {
-          if (state.tab === 'quiz') { state.idx = i; render(); }
-          else { state.rIdx = i; state.rShow = false; render(); }
+          if (state.tab === 'quiz') state.idx = i;
+          else { state.rIdx = i; state.rShow = false; }
+          render();
         };
         body.appendChild(row);
       });
@@ -147,19 +310,22 @@
       back.style.color = '#07C160';
       back.style.justifyContent = 'center';
       back.textContent = '← 返回科目';
-      back.onclick = () => { state.quiz = []; state.results = []; state.idx = 0; state.recite = []; state.rIdx = 0; state.rShow = false; render(); };
+      back.onclick = () => {
+        state.quiz = []; state.results = []; state.idx = 0;
+        state.recite = []; state.rIdx = 0; state.rShow = false;
+        render();
+      };
       body.appendChild(back);
     } else if (state.tab === 'quiz' || state.tab === 'recite') {
       Bank.groups().forEach((g) => {
         const ids = g.chapters.map((c) => c.id);
-        const total = Bank.pool(ids, {}).length;
+        const total = Bank.pool(ids, Settings.data).length;
         const row = el('div', 'p-item');
         row.innerHTML = '<div class="t">' + escapeHtml(g.name) + '<div class="s">' + g.chapters.length +
           ' 章 · ' + total + ' 题</div></div>';
         row.onclick = () => state.tab === 'quiz' ? startQuiz(ids) : startRecite(ids);
         body.appendChild(row);
       });
-
     } else if (state.tab === 'bank') {
       const search = el('div', 'p-search');
       const inp = document.createElement('input');
@@ -167,11 +333,11 @@
       inp.oninput = () => { state.keyword = inp.value; render(); };
       search.appendChild(inp);
       body.appendChild(search);
+      body.appendChild(buildFilterRow('pc'));
+      body.appendChild(buildVecBar());
 
-      const kw = state.keyword.trim().toLowerCase();
-      const list = Bank.questions().filter((q) => !kw ||
-        (q.question || '').toLowerCase().includes(kw) || (q.answer || '').toLowerCase().includes(kw));
-      list.slice(0, 300).forEach((q) => {
+      const list = bankFiltered();
+      list.slice(0, 400).forEach((q) => {
         const row = el('div', 'p-item' + (state.editing && state.editing.id === q.id ? ' on' : ''));
         const ch = Bank.chapterName(q.chapterId);
         row.innerHTML = '<div class="t">' + escapeHtml(String(q.question || '').slice(0, 18)) +
@@ -196,50 +362,77 @@
     return wrap;
   }
 
-  /* ---------- 右侧详情 ---------- */
   function renderDetail() {
     const head = el('div', 'p-detail-head');
     const body = el('div', 'p-detail-body');
     const wrap = document.createDocumentFragment();
 
-    if (state.tab === 'quiz') {
-      if (!state.quiz.length) {
-        head.textContent = '答题';
+    /* 答题 / 背题 */
+    if (state.tab === 'quiz' || state.tab === 'recite') {
+      const isQuiz = state.tab === 'quiz';
+      const arr = isQuiz ? state.quiz : state.recite;
+      const idx = isQuiz ? state.idx : state.rIdx;
+      if (!arr.length) {
+        head.textContent = isQuiz ? '答题' : '背题';
         body.appendChild(el('div', 'p-empty', '从左侧选择一个科目开始'));
         wrap.appendChild(head); wrap.appendChild(body);
         return wrap;
       }
-      const q = state.quiz[state.idx];
-      head.innerHTML = '答题<span class="meta">' + (state.idx + 1) + ' / ' + state.quiz.length + '</span>';
+      const q = arr[idx];
+      head.innerHTML = (isQuiz ? '答题' : '背题') + '<span class="meta">' + (idx + 1) + ' / ' + arr.length + '</span>';
       const inner = el('div', 'p-quiz');
       inner.appendChild(metaLine(q));
       inner.appendChild(el('div', 'qtext', q.question || ''));
-      const res = state.results[state.idx];
-      if (res) {
-        const score = el('div', 'p-score');
-        score.innerHTML = '<span class="num ' + (res.pass ? 'ok' : 'bad') + '">' + res.score + '</span>' +
-          '<span class="badge ' + (res.pass ? 'green' : '') + '">' + (res.pass ? '达标' : '未达标') + '</span>';
-        inner.appendChild(score);
-        inner.appendChild(el('div', 'qmeta', '标准答案'));
-        inner.appendChild(el('div', 'std-box', q.answer || ''));
+
+      if (isQuiz) {
+        const res = state.results[idx];
+        if (res) {
+          const score = el('div', 'p-score');
+          score.innerHTML = '<span class="num ' + (res.pass ? 'ok' : 'bad') + '">' + res.score + '</span>' +
+            '<span class="badge ' + (res.pass ? 'green' : '') + '">' + (res.pass ? '达标' : '未达标') + '</span>' +
+            '<span class="engine">' + (res.engine === 'semantic' ? '语义判分' : '字面判分') + '</span>';
+          inner.appendChild(score);
+          inner.appendChild(el('div', 'qmeta', '标准答案'));
+          inner.appendChild(el('div', 'std-box', q.answer || ''));
+          const actions = el('div', 'p-actions');
+          const next = el('button', 'btn btn-primary', idx === arr.length - 1 ? '完成本轮' : '下一题');
+          next.onclick = () => {
+            if (idx < arr.length - 1) { state.idx += 1; render(); }
+            else { state.quiz = []; state.results = []; state.idx = 0; render(); }
+          };
+          actions.appendChild(next);
+          inner.appendChild(actions);
+        }
+      } else {
+        if (state.rShow) {
+          inner.appendChild(el('div', 'qmeta', '标准答案'));
+          inner.appendChild(el('div', 'std-box', q.answer || ''));
+        }
         const actions = el('div', 'p-actions');
-        const next = el('button', 'btn btn-primary', state.idx === state.quiz.length - 1 ? '完成本轮' : '下一题');
+        const toggle = el('button', 'btn', state.rShow ? '收起答案' : '👁 显示答案');
+        toggle.onclick = () => { state.rShow = !state.rShow; render(); };
+        const prev = el('button', 'btn', '上一题');
+        prev.onclick = () => { if (state.rIdx > 0) { state.rIdx -= 1; state.rShow = false; render(); } };
+        const next = el('button', 'btn btn-primary', '下一题');
         next.onclick = () => {
-          if (state.idx < state.quiz.length - 1) { state.idx += 1; render(); }
-          else { state.quiz = []; state.results = []; state.idx = 0; render(); }
+          if (state.rIdx < arr.length - 1) { state.rIdx += 1; state.rShow = false; render(); }
+          else { state.recite = []; render(); }
         };
-        actions.appendChild(next);
+        actions.appendChild(toggle); actions.appendChild(prev); actions.appendChild(next);
         inner.appendChild(actions);
       }
       body.appendChild(inner);
       wrap.appendChild(head); wrap.appendChild(body);
 
-      if (!res) {
+      if (isQuiz && !state.results[idx]) {
         const foot = el('div', 'p-detail-foot composer');
         const ta = document.createElement('textarea');
-        ta.id = 'pInput'; ta.rows = 1; ta.placeholder = '输入答案…（Ctrl+Enter 提交）';
+        ta.id = 'pInput'; ta.rows = 1;
+        ta.placeholder = state.busy ? '判分中…' : '输入答案…（Ctrl+Enter 提交）';
+        ta.disabled = state.busy;
         ta.onkeydown = (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') submitQuiz(); };
-        const btn = el('button', 'send-btn', '发送');
+        const btn = el('button', 'send-btn', state.busy ? '…' : '发送');
+        btn.disabled = state.busy;
         btn.onclick = submitQuiz;
         foot.appendChild(ta); foot.appendChild(btn);
         wrap.appendChild(foot);
@@ -247,39 +440,7 @@
       return wrap;
     }
 
-    if (state.tab === 'recite') {
-      if (!state.recite.length) {
-        head.textContent = '背题';
-        body.appendChild(el('div', 'p-empty', '从左侧选择一个科目开始背题'));
-        wrap.appendChild(head); wrap.appendChild(body);
-        return wrap;
-      }
-      const q = state.recite[state.rIdx];
-      head.innerHTML = '背题<span class="meta">' + (state.rIdx + 1) + ' / ' + state.recite.length + '</span>';
-      const inner = el('div', 'p-quiz');
-      inner.appendChild(metaLine(q));
-      inner.appendChild(el('div', 'qtext', q.question || ''));
-      if (state.rShow) {
-        inner.appendChild(el('div', 'qmeta', '标准答案'));
-        inner.appendChild(el('div', 'std-box', q.answer || ''));
-      }
-      const actions = el('div', 'p-actions');
-      const toggle = el('button', 'btn', state.rShow ? '收起答案' : '👁 显示答案');
-      toggle.onclick = () => { state.rShow = !state.rShow; render(); };
-      const prev = el('button', 'btn', '上一题');
-      prev.onclick = () => { if (state.rIdx > 0) { state.rIdx -= 1; state.rShow = false; render(); } };
-      const next = el('button', 'btn btn-primary', '下一题');
-      next.onclick = () => {
-        if (state.rIdx < state.recite.length - 1) { state.rIdx += 1; state.rShow = false; render(); }
-        else { state.recite = []; render(); }
-      };
-      actions.appendChild(toggle); actions.appendChild(prev); actions.appendChild(next);
-      inner.appendChild(actions);
-      body.appendChild(inner);
-      wrap.appendChild(head); wrap.appendChild(body);
-      return wrap;
-    }
-
+    /* 题库编辑 */
     if (state.tab === 'bank') {
       const q = state.editing;
       if (!q) {
@@ -350,15 +511,14 @@
         actions.appendChild(del);
       }
       body.appendChild(actions);
-
       wrap.appendChild(head); wrap.appendChild(body);
       return wrap;
     }
 
-    // 统计
+    /* 统计 */
     head.textContent = state.statsSel ? '明细 · ' + state.statsSel : '答题统计';
     if (!state.statsSel) {
-      body.appendChild(el('div', 'p-empty', '从左侧选择日期查看当日明细'));
+      body.appendChild(el('div', 'p-empty', '从左侧选择日期查看明细'));
     } else {
       const qs = Stats.questionList().slice(0, 200);
       if (!qs.length) body.appendChild(el('div', 'p-empty', '暂无题目记录'));
@@ -392,34 +552,103 @@
     m.appendChild(el('span', 'badge green', q.type || ''));
     const ch = Bank.chapterName(q.chapterId);
     if (ch.name) m.appendChild(el('span', 'badge', ch.name));
+    if (q.isOriginal) m.appendChild(el('span', 'badge', '原题'));
     return m;
   }
 
   function startQuiz(ids) {
-    const pool = Bank.pool(ids, {});
+    const pool = Bank.pool(ids, Settings.data);
     if (!pool.length) { alert('该条件下暂无题目'); return; }
-    state.quiz = App.buildQuiz(pool, 5);
+    state.quiz = App.shuffle(pool).slice(0, Math.min(Settings.data.count, pool.length));
     state.idx = 0; state.results = [];
     render();
   }
 
   function startRecite(ids) {
-    const pool = Bank.pool(ids, {});
+    const pool = Bank.pool(ids, Settings.data);
     if (!pool.length) { alert('该条件下暂无题目'); return; }
-    state.recite = App.buildQuiz(pool, Math.min(5, pool.length));
+    state.recite = App.shuffle(pool).slice(0, Math.min(Settings.data.count, pool.length));
     state.rIdx = 0; state.rShow = false;
     render();
   }
 
-  function submitQuiz() {
+  async function submitQuiz() {
+    if (state.busy) return;
     const ta = document.getElementById('pInput');
     const val = ta ? ta.value.trim() : '';
     if (!val) { alert('先写点答案'); return; }
     const q = state.quiz[state.idx];
-    const res = grade(val, q.answer || '');
+    state.busy = true; render();
+    const res = await App.grade(val, q.answer || '');
     state.results[state.idx] = res;
     Stats.record(q.id, res.score, res.pass);
+    state.busy = false;
     render();
+  }
+
+  function buildFilterRow(scope) {
+    const f = state.filter;
+    const row = el('div', 'p-filters');
+    const mk = (options, value, onChange) => {
+      const s = document.createElement('select');
+      options.forEach(([v, t]) => {
+        const o = document.createElement('option');
+        o.value = v; o.textContent = t; o.selected = value === v;
+        s.appendChild(o);
+      });
+      s.onchange = () => onChange(s.value);
+      return s;
+    };
+
+    const subs = [['all', '全部科目']].concat(Bank.subjects().map((s) => [s.id, s.name]));
+    row.appendChild(mk(subs, f.subject, (v) => { f.subject = v; f.chapter = 'all'; render(); }));
+
+    const subj = Bank.subjects().find((s) => s.id === f.subject);
+    const chs = [['all', '全部章节']].concat((subj ? subj.chapters : Bank.subjects().flatMap((s) => s.chapters || [])).map((c) => [c.id, c.name]));
+    row.appendChild(mk(chs, f.chapter, (v) => { f.chapter = v; render(); }));
+
+    row.appendChild(mk([['all', '全部题型'], ['名词解释', '名词解释'], ['简答题', '简答题'], ['论述题', '论述题']], f.type, (v) => { f.type = v; render(); }));
+
+    const lab = el('label', 'p-orig');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.checked = f.origOnly;
+    cb.onchange = () => { f.origOnly = cb.checked; render(); };
+    lab.appendChild(cb);
+    lab.appendChild(document.createTextNode('只原题'));
+    row.appendChild(lab);
+
+    return row;
+  }
+
+  function buildVecBar() {
+    const p = App.Semantic.progress();
+    const wrap = el('div', 'p-vecbar');
+    const line = el('div', 'p-vecline');
+    const busy = App.Semantic.precomputing;
+    line.innerHTML = '<span>要点向量 ' + p.cached + ' / ' + p.total + (busy ? ' · 补齐中…' : '') + '</span><span>' + p.pct + '%</span>';
+    wrap.appendChild(line);
+    const track = el('div', 'p-vectrack');
+    const fill = el('div', 'p-vecfill');
+    fill.style.width = p.pct + '%';
+    track.appendChild(fill);
+    wrap.appendChild(track);
+    return wrap;
+  }
+
+  function bankFiltered() {
+    const f = state.filter;
+    const kw = state.keyword.trim().toLowerCase();
+    return Bank.questions().filter((q) => {
+      if (f.origOnly && !q.isOriginal) return false;
+      if (f.subject !== 'all' && q.subjectId !== f.subject) return false;
+      if (f.chapter !== 'all' && q.chapterId !== f.chapter) return false;
+      if (f.type !== 'all' && q.type !== f.type) return false;
+      if (kw) {
+        const hay = (q.question || '') + ' ' + (q.answer || '');
+        if (!hay.toLowerCase().includes(kw)) return false;
+      }
+      return true;
+    });
   }
 
   function newQuestion() {
@@ -434,6 +663,17 @@
   window.PCApp = {
     mount(root) {
       ensureStyle();
+      if (!window.__pcVecPoll) {
+        window.__pcVecPoll = setInterval(function () {
+          if (!rootEl || state.tab !== 'bank') return;
+          const p = App.Semantic.progress();
+          if (p.cached !== window.__pcVecLast) { window.__pcVecLast = p.cached; render(); }
+        }, 3000);
+      }
+      if (!window.__pcModelHooked) {
+        window.__pcModelHooked = true;
+        App.Semantic.onChange(function () { if (window.PCApp && rootEl) render(); });
+      }
       rootEl = root;
       state.tab = 'quiz';
       state.quiz = []; state.results = []; state.idx = 0;

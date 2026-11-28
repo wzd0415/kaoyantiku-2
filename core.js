@@ -1,13 +1,13 @@
 /* ============================================================
-   core.js —— 数据、存储、判分、题库、统计（PC / 手机共用）
-   不包含任何布局与 DOM 结构
+   core.js —— 数据、存储、判分、题库、统计、导入导出（两端共用）
    ============================================================ */
 (function () {
   'use strict';
 
-  const VERSION = 'v1.0.2 · 2026-11-28';
+  const VERSION = 'v1.5.0 · 2026-11-28';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
+  const LS_SET = 'kaoyanQuizSettings_v1';
 
   /* ---------- 工具 ---------- */
   const plainText = (s) =>
@@ -27,6 +27,79 @@
     }
     return a;
   }
+
+  /* ---------- 内容哈希（与旧版向量包一致） ---------- */
+  function hash32(s) {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    return h.toString(36);
+  }
+
+  /* ---------- 向量本地缓存（IndexedDB，刷新不丢） ---------- */
+  const VecDB = {
+    db: null,
+    keys: new Set(),
+    async open() {
+      if (this.db) return this.db;
+      this.db = await new Promise((resolve) => {
+        try {
+          const req = indexedDB.open('kqvec2', 1);
+          req.onupgradeneeded = () => { req.result.createObjectStore('v'); };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        } catch (e) { resolve(null); }
+      });
+      if (this.db) {
+        try {
+          const keys = await this.allKeys();
+          keys.forEach((k) => this.keys.add(k));
+        } catch (e) {}
+      }
+      return this.db;
+    },
+    allKeys() {
+      return new Promise((resolve) => {
+        if (!this.db) return resolve([]);
+        const tx = this.db.transaction('v', 'readonly');
+        const req = tx.objectStore('v').getAllKeys();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => resolve([]);
+      });
+    },
+    get(key) {
+      return new Promise((resolve) => {
+        if (!this.db) return resolve(null);
+        const tx = this.db.transaction('v', 'readonly');
+        const req = tx.objectStore('v').get(key);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      });
+    },
+    put(key, vec) {
+      return new Promise((resolve) => {
+        if (!this.db) return resolve();
+        const tx = this.db.transaction('v', 'readwrite');
+        tx.objectStore('v').put(vec, key);
+        tx.oncomplete = () => { this.keys.add(key); resolve(); };
+        tx.onerror = () => resolve();
+      });
+    }
+  };
+
+  /* ---------- 设置 ---------- */
+  const Settings = {
+    data: { count: 5, type: 'all', origOnly: false },
+    load() {
+      try {
+        const raw = localStorage.getItem(LS_SET);
+        if (raw) this.data = Object.assign(this.data, JSON.parse(raw));
+      } catch (e) {}
+      return this.data;
+    },
+    save() {
+      try { localStorage.setItem(LS_SET, JSON.stringify(this.data)); } catch (e) {}
+    }
+  };
 
   /* ---------- 题库 ---------- */
   const Bank = {
@@ -53,6 +126,7 @@
         if (!res.ok) return false;
         const pack = await res.json();
         if (!pack || !Array.isArray(pack.questions)) return false;
+        if (pack.vec) Semantic.usePackVectors(pack.vec, pack.sig);
         if (!this.data.questions.length) {
           this.data = { subjects: pack.subjects || [], questions: pack.questions };
           this.save();
@@ -68,12 +142,11 @@
     chapterName(chapterId) {
       for (const s of this.data.subjects) {
         const c = (s.chapters || []).find((x) => x.id === chapterId);
-        if (c) return { subject: s.id, name: c.name };
+        if (c) return { subject: s.id, subjectName: s.name, name: c.name };
       }
-      return { subject: '', name: '' };
+      return { subject: '', subjectName: '', name: '' };
     },
 
-    /* 三大科目分组：632-a* 加工学、632-b* 营养学、837 食品化学 */
     groups() {
       const map = {};
       this.data.subjects.forEach((s) => { map[s.id] = s; });
@@ -100,15 +173,6 @@
       });
     },
 
-    poolAll(opt) {
-      const o = opt || {};
-      return this.data.questions.filter((q) => {
-        if (o.origOnly && !q.isOriginal) return false;
-        if (o.type && o.type !== 'all' && q.type !== o.type) return false;
-        return true;
-      });
-    },
-
     upsert(q) {
       const idx = this.data.questions.findIndex((x) => x.id === q.id);
       if (idx >= 0) this.data.questions[idx] = q; else this.data.questions.push(q);
@@ -118,37 +182,23 @@
     remove(id) {
       this.data.questions = this.data.questions.filter((q) => q.id !== id);
       this.save();
-    },
-
-    countsByChapter() {
-      const map = {};
-      this.data.questions.forEach((q) => {
-        map[q.chapterId] = (map[q.chapterId] || 0) + 1;
-      });
-      return map;
     }
   };
 
   /* ---------- 统计 ---------- */
   const Stats = {
     data: { days: {}, questions: {} },
-
     load() {
       try {
         const raw = localStorage.getItem(LS_STATS);
-        if (raw) { this.data = Object.assign({ days: {}, questions: {} }, JSON.parse(raw)); }
+        if (raw) this.data = Object.assign({ days: {}, questions: {} }, JSON.parse(raw));
       } catch (e) {}
     },
-
-    save() {
-      try { localStorage.setItem(LS_STATS, JSON.stringify(this.data)); } catch (e) {}
-    },
-
+    save() { try { localStorage.setItem(LS_STATS, JSON.stringify(this.data)); } catch (e) {} },
     todayKey() {
       const d = new Date();
       return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     },
-
     record(questionId, score, pass) {
       const day = this.todayKey();
       const d = this.data.days[day] || (this.data.days[day] = { total: 0, right: 0 });
@@ -160,26 +210,20 @@
       q.best = Math.max(q.best || 0, score);
       this.save();
     },
-
     dayList() {
       return Object.keys(this.data.days).sort().reverse().map((k) => ({
         day: k, total: this.data.days[k].total, right: this.data.days[k].right
       }));
     },
-
     questionList() {
       return Object.keys(this.data.questions).map((id) => ({
-        id, total: this.data.questions[id].total, right: this.data.questions[id].right, best: this.data.questions[id].best || 0
+        id, total: this.data.questions[id].total, right: this.data.questions[id].right
       })).sort((a, b) => b.total - a.total);
     },
-
-    reset() {
-      this.data = { days: {}, questions: {} };
-      this.save();
-    }
+    reset() { this.data = { days: {}, questions: {} }; this.save(); }
   };
 
-  /* ---------- 判分（字面，模型就绪后可交给模型） ---------- */
+  /* ---------- 判分：字面 ---------- */
   function bigrams(s) {
     const t = plainText(s).toLowerCase();
     const set = new Set();
@@ -212,31 +256,341 @@
     return parts.length ? parts : [t];
   }
 
-  function grade(answer, reference) {
+  function gradeLiteral(answer, reference) {
     const points = splitPoints(reference);
     const flat = plainText(answer);
     let hit = 0;
-    points.forEach((p) => {
-      const key = plainText(p).slice(0, 12);
-      if (key && flat.includes(key)) hit += 1;
-    });
+    points.forEach((p) => { if (flat.includes(plainText(p).slice(0, 12))) hit += 1; });
     const hitRate = points.length ? hit / points.length : 0;
     const lit = literalCoverage(answer, reference);
     const score = Math.round(Math.max(0, Math.min(100, 100 * (0.55 * hitRate + 0.45 * lit))));
-    return {
-      score,
-      pass: score >= 50,
-      hitRate,
-      literal: lit,
-      points: points.map((p) => ({ text: p, hit: flat.includes(plainText(p).slice(0, 12)) }))
-    };
+    return { score, pass: score >= 50, hitRate, literal: lit, engine: 'literal' };
   }
 
-  /* ---------- 会话 ---------- */
-  function buildQuiz(pool, n) {
-    const num = Math.max(1, Math.min(Number(n) || 5, pool.length));
-    return shuffle(pool).slice(0, num);
+  /* ---------- 判分：语义模型（可选，失败自动降级） ---------- */
+  const Semantic = {
+    status: 'idle',            // idle | loading | ready | failed
+    listeners: [],
+    onChange(fn) { this.listeners.push(fn); },
+    setStatus(s) { this.status = s; this.listeners.forEach((f) => { try { f(s); } catch (e) {} }); },
+    label() {
+      return { idle: '模型未启动', loading: '模型加载中…', ready: '语义判分已启用', failed: '字面判分（模型未加载）' }[this.status] || '字面判分';
+    },
+    pipe: null,
+    cache: new Map(),
+    packVec: null,
+    packSig: '',
+    CDN: 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.5/+esm',
+    MIRROR: 'https://hf-mirror.com',
+    MODEL: 'Xenova/bge-small-zh-v1.5',
+
+    ensure() {
+      if (this.status === 'idle') this.init();
+    },
+
+    async init() {
+      if (this.status === 'loading' || this.status === 'ready') return;
+      await VecDB.open();
+      this.setStatus('loading');
+      try {
+        const mod = await import(this.CDN);
+        mod.env.allowLocalModels = false;
+        mod.env.remoteHost = this.MIRROR;
+        this.pipe = await mod.pipeline('feature-extraction', this.MODEL, {
+          dtype: 'q8',
+          session_options: { graphOptimizationLevel: 'basic' }
+        });
+        this.setStatus('ready');
+        this.precomputeMissing();
+      } catch (e) {
+        this.setStatus('failed');
+      }
+    },
+
+    /* 载入内置向量包（int8 + scale） */
+    usePackVectors(vec, sig) {
+      if (!vec) return;
+      this.packVec = vec;
+      this.packSig = sig || '';
+    },
+
+    packLookup(text) {
+      if (!this.packVec) return null;
+      const key = 'Xenova/bge-small-zh-v1.5|' + hash32(plainText(text));
+      const item = this.packVec[key];
+      if (!item) return null;
+      if (this.cache.has('pack:' + key)) return this.cache.get('pack:' + key);
+      const bin = atob(item.d);
+      const out = new Float32Array(512);
+      for (let i = 0; i < 512; i++) {
+        let b = bin.charCodeAt(i);
+        if (b > 127) b -= 256;
+        out[i] = b * item.s / 127;
+      }
+      const arr = Array.from(out);
+      this.cache.set('pack:' + key, arr);
+      return arr;
+    },
+
+    keyOf(text) { return 'Xenova/bge-small-zh-v1.5|' + hash32(plainText(text)); },
+
+    cachedKeyExists(text) {
+      if (this.cache.has(text)) return true;
+      const k = this.keyOf(text);
+      if (this.cache.has('pack:' + k)) return true;
+      if (this.packVec && this.packVec[k]) return true;
+      return VecDB.keys.has(k);
+    },
+
+    progress() {
+      const seen = new Set();
+      let total = 0, cached = 0;
+      Bank.questions().forEach((q) => {
+        splitPoints(q.answer).forEach((p) => {
+          if (seen.has(p)) return;
+          seen.add(p);
+          total += 1;
+          if (this.cachedKeyExists(p)) cached += 1;
+        });
+      });
+      let qTotal = 0, qCached = 0;
+      Bank.questions().forEach((q) => {
+        const pts = splitPoints(q.answer);
+        qTotal += 1;
+        if (pts.every((p) => this.cachedKeyExists(p))) qCached += 1;
+      });
+      return {
+        total, cached, pct: total ? Math.round(cached / total * 100) : 0,
+        qTotal, qCached
+      };
+    },
+
+    precomputing: false,
+
+    async precomputeMissing(onTick) {
+      if (this.precomputing || this.status !== 'ready') return;
+      this.precomputing = true;
+      const seen = new Set();
+      const todo = [];
+      Bank.questions().forEach((q) => {
+        splitPoints(q.answer).forEach((p) => {
+          if (seen.has(p)) return;
+          seen.add(p);
+          if (!this.cachedKeyExists(p)) todo.push(p);
+        });
+      });
+      for (let i = 0; i < todo.length; i++) {
+        try { await this.embed(todo[i]); } catch (e) {}
+        if (onTick && (i % 5 === 0 || i === todo.length - 1)) onTick();
+      }
+      this.precomputing = false;
+      if (onTick) onTick();
+    },
+
+    async embed(text) {
+      const key = String(text || '');
+      if (this.cache.has(key)) return this.cache.get(key);
+      const packed = this.packLookup(key);
+      if (packed) { this.cache.set(key, packed); return packed; }
+
+      const vk = this.keyOf(key);
+      if (VecDB.keys.has(vk)) {
+        const stored = await VecDB.get(vk);
+        if (stored) { const arr = Array.from(stored); this.cache.set(key, arr); return arr; }
+      }
+      const out = await this.pipe(key, { pooling: 'mean', normalize: true });
+      const vec = Array.from(out.data);
+      this.cache.set(key, vec);
+      VecDB.put(vk, new Float32Array(vec));
+      return vec;
+    },
+
+    cosine(a, b) {
+      let dot = 0;
+      for (let i = 0; i < a.length; i++) dot += a[i] * b[i];
+      return dot;
+    },
+
+    async grade(answer, reference) {
+      const points = splitPoints(reference);
+      const ansVec = await this.embed(answer);
+      const flat = plainText(answer).toLowerCase();
+      let hit = 0;
+      let simSum = 0;
+      for (const p of points) {
+        const litHit = flat.includes(plainText(p).slice(0, 12).toLowerCase());
+        let sim = 0;
+        try {
+          const pv = await this.embed(p);
+          sim = this.cosine(ansVec, pv);
+        } catch (e) { sim = 0; }
+        simSum += Math.max(0, sim);
+        if (litHit || sim >= 0.66) hit += 1;
+      }
+      const hitRate = points.length ? hit / points.length : 0;
+      const semNorm = points.length ? Math.min(1, simSum / points.length) : 0;
+      const lit = literalCoverage(answer, reference);
+      let score;
+      if (points.length > 1) {
+        score = 100 * (0.35 * hitRate + 0.30 * semNorm + 0.35 * lit);
+      } else {
+        score = 100 * (0.40 * semNorm + 0.60 * lit);
+      }
+      score = Math.round(Math.max(0, Math.min(100, score)));
+      return { score, pass: score >= 50, hitRate, literal: lit, semantic: semNorm, engine: 'semantic' };
+    }
+  };
+
+  /* ---------- 统一判分入口 ---------- */
+  async function grade(answer, reference) {
+    const ref = reference || '';
+    Semantic.ensure();
+    if (Semantic.status === 'ready') {
+      try { return await Semantic.grade(answer, ref); } catch (e) { /* 降级 */ }
+    }
+    return gradeLiteral(answer, ref);
   }
 
-  window.App = { VERSION, Bank, Stats, grade, splitPoints, plainText, escapeHtml, shuffle, buildQuiz, bigrams, literalCoverage };
+  function gradeSync(answer, reference) {
+    return gradeLiteral(answer, reference || '');
+  }
+
+  /* ---------- .doc 导入导出（沿用原格式） ---------- */
+  const DOC_HEADER = '章节：';
+
+  function buildDocText(bank) {
+    const b = bank || Bank.data;
+    const qmap = {};
+    b.subjects.forEach((s) => (s.chapters || []).forEach((c) => { qmap[c.id] = { subject: s.name, chapter: c.name }; }));
+    const lines = [];
+    b.questions.forEach((q) => {
+      const loc = qmap[q.chapterId] || { subject: '', chapter: '' };
+      const chapterText = loc.chapter ? (loc.subject + ' · ' + loc.chapter) : '';
+      if (chapterText) lines.push('章节：' + chapterText);
+      lines.push('题型：' + (q.type || ''));
+      lines.push('题目：' + (q.question || '').replace(/\n/g, ' '));
+      const ans = (q.answer || '').replace(/\r/g, '');
+      const ansLines = ans.split('\n');
+      lines.push('答案：' + ansLines[0]);
+      for (let i = 1; i < ansLines.length; i++) lines.push(ansLines[i]);
+      if (q.isOriginal) lines.push('原题：是');
+      lines.push('');
+    });
+    return lines.join('\n');
+  }
+
+  function buildDocFile(bank) {
+    const body = escapeHtml(buildDocText(bank));
+    return '<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>题库</title></head>' +
+      '<body><pre style="white-space:pre-wrap;font-family:inherit">' + body + '</pre></body></html>';
+  }
+
+  function stripHtmlTags(text) {
+    let body = String(text || '');
+    const isHtml = /<(pre|p|br|div|html|body|span)[\s>]/i.test(body);
+    if (!isHtml) return body.replace(/\r\n?/g, '\n');   // 纯文本原样返回
+    const preStart = body.indexOf('<pre');
+    const preEnd = body.lastIndexOf('</pre>');
+    if (preStart >= 0 && preEnd > preStart) body = body.slice(preStart, preEnd);
+    return body
+      .replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n').replace(/<[^>]+>/g, '')
+      .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
+      .replace(/\r\n?/g, '\n');
+  }
+
+  function parseDocText(text) {
+    const body = stripHtmlTags(text);
+    // 以「章节：」为块边界切分；没有章节行时退回整篇
+    let chunks = body.split(/\n(?=\s*章节\s*[:：])/);
+    if (chunks.length === 1) chunks = [body];
+
+    const out = [];
+    let lastChapter = '';
+    let lastType = '';
+
+    chunks.forEach((chunk) => {
+      const typeM = chunk.match(/题型\s*[:：]\s*([^\n]*)/);
+      const qM = chunk.match(/题目\s*[:：]\s*([^\n]*)/);
+      if (!qM) return;
+      const chM = chunk.match(/章节\s*[:：]\s*([^\n]*)/);
+      if (chM) lastChapter = chM[1].trim();
+      if (typeM) lastType = typeM[1].trim();
+
+      const afterQ = chunk.slice(chunk.indexOf(qM[0]) + qM[0].length);
+      const beforeOrig = afterQ.split(/\n\s*原题\s*[:：]/)[0];
+      const ansM = beforeOrig.match(/答案\s*[:：]([\s\S]*)$/);
+      const answer = ansM ? ansM[1].replace(/^\s*\n/, '').trim() : '';
+      const orig = /原题\s*[:：]\s*(是|1|true|yes|y|✓|√)/i.test(chunk);
+
+      out.push({
+        chapter: lastChapter,
+        type: lastType || '名词解释',
+        question: qM[1].trim(),
+        answer: answer,
+        orig: orig
+      });
+    });
+    return out;
+  }
+
+  function resolveChapter(text) {
+    const s = String(text || '').replace(/\s/g, '');
+    if (!s) return null;
+    for (const subj of Bank.subjects()) {
+      for (const ch of subj.chapters || []) {
+        const full = (subj.name + '·' + ch.name).replace(/\s/g, '');
+        const chName = (ch.name || '').replace(/\s/g, '');
+        if (s === full || s.includes(full) || (chName && s.includes(chName))) {
+          return { subjectId: subj.id, chapterId: ch.id };
+        }
+      }
+    }
+    return null;
+  }
+
+  function importQuestions(parsed, mode) {
+    const target = mode === 'replace' ? [] : Bank.questions().slice();
+    const seen = new Set(target.map((q) => plainText(q.question) + '|' + q.chapterId));
+    let added = 0, updated = 0, skipped = 0;
+    const first = Bank.subjects()[0] || { id: '', chapters: [] };
+    const firstCh = (first.chapters || [])[0] || { id: '' };
+
+    parsed.forEach((p) => {
+      const loc = resolveChapter(p.chapter) || { subjectId: first.id, chapterId: firstCh.id };
+      const key = plainText(p.question) + '|' + loc.chapterId;
+      const exist = target.find((q) => plainText(q.question) === plainText(p.question));
+      if (exist) {
+        if (mode === 'replace') { skipped += 1; return; }
+        exist.answer = p.answer;
+        exist.type = p.type || exist.type;
+        exist.isOriginal = !!p.orig;
+        updated += 1;
+        return;
+      }
+      if (seen.has(key)) { skipped += 1; return; }
+      target.push({
+        id: 'q' + Date.now() + '_' + added,
+        subjectId: loc.subjectId,
+        chapterId: loc.chapterId,
+        type: p.type || '名词解释',
+        question: p.question,
+        answer: p.answer,
+        isOriginal: !!p.orig
+      });
+      seen.add(key);
+      added += 1;
+    });
+
+    Bank.data.questions = target;
+    Bank.save();
+    return { added, updated, skipped };
+  }
+
+  window.App = {
+    VERSION, Bank, Stats, Settings, Semantic,
+    grade, gradeSync, splitPoints, plainText, escapeHtml, shuffle,
+    buildDocText, buildDocFile, parseDocText, importQuestions,
+    bigrams, literalCoverage
+  };
 })();

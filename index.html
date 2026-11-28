@@ -56,8 +56,11 @@
   async function boot() {
     App.Bank.load();
     App.Stats.load();
+    App.Settings.load();
     await loadUI(isPC());
     mount();                       // 先用本地已有的题库渲染，不等待网络
+
+    App.Semantic.init();                 // 后台加载判分模型，失败自动降级为字面判分
 
     App.Bank.loadPack().then(function (changed) {
       if (!changed) return;

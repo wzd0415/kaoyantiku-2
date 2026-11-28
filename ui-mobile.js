@@ -3,7 +3,7 @@
    ============================================================ */
 (function () {
   'use strict';
-  const { Bank, Stats, grade, escapeHtml } = App;
+  const { Bank, Stats, Settings, escapeHtml } = App;
 
   const CSS = `
   .m-app{height:100dvh;display:flex;flex-direction:column;background:#fff}
@@ -11,7 +11,8 @@
     border-bottom:.5px solid #E5E5E5;padding:12px 16px;font-size:16px;font-weight:600}
   .m-head .back{color:#666;font-size:20px;line-height:1;padding:0 6px 0 0}
   .m-head .meta{margin-left:auto;font-size:13px;font-weight:400;color:#999}
-  .m-head .act{margin-left:auto;font-size:14px;font-weight:400;color:#07C160}
+  .m-head .act{margin-left:auto;font-size:14px;font-weight:400;color:#07C160;padding:4px 6px}
+  .m-head .act + .act{margin-left:6px}
   .m-body{flex:1 1 auto;min-height:0;overflow-y:auto;background:#fff}
   .m-nav{flex:0 0 auto;display:flex;background:#F7F7F7;border-top:.5px solid #E5E5E5;
     padding-bottom:env(safe-area-inset-bottom)}
@@ -33,6 +34,7 @@
   .m-score .num{font-size:30px;font-weight:700}
   .m-score .num.ok{color:#07C160}
   .m-score .num.bad{color:#FA5151}
+  .m-score .engine{font-size:12px;color:#BBB}
   .m-actions{display:flex;gap:10px;margin-top:16px}
   .m-btn-solo{width:100%;margin-top:12px}
   .placeholder{padding:60px 20px;text-align:center;color:#999;font-size:14px;line-height:2}
@@ -47,15 +49,35 @@
   .m-stat-row .k{color:#333}
   .m-stat-row .v{color:#999;font-size:13px}
   .m-search{padding:10px 16px;border-bottom:.5px solid #E5E5E5;background:#F7F7F7}
+  .m-filters{display:flex;gap:6px;padding:8px 12px;border-bottom:.5px solid #E5E5E5;flex-wrap:wrap;align-items:center}
+  .m-filters select{flex:1 1 40%;min-width:0;padding:7px 6px;border:.5px solid #E5E5E5;border-radius:6px;font-size:13px;background:#fff}
+  .m-orig{display:flex;align-items:center;gap:4px;font-size:13px;color:#666;white-space:nowrap}
+  .m-vecbar{padding:8px 12px;border-bottom:.5px solid #E5E5E5;background:#FCFCFC}
+  .m-vecline{display:flex;justify-content:space-between;font-size:11px;color:#999;margin-bottom:4px}
+  .m-vectrack{height:4px;background:#EFEFEF;border-radius:2px;overflow:hidden}
+  .m-vecfill{height:100%;background:#07C160;transition:width .3s}
   .m-search input{width:100%;padding:8px 12px;border-radius:6px;border:0;background:#fff;font-size:15px}
   .m-sec{padding:12px 16px;font-size:13px;color:#999;background:#F7F7F7}
+  .m-textarea{width:100%;min-height:260px;padding:12px;border:.5px solid #E5E5E5;border-radius:6px;
+    font-size:13px;line-height:1.7;font-family:inherit}
+  .m-chips{display:flex;gap:8px;flex-wrap:wrap}
+  .m-chip{padding:6px 14px;border-radius:6px;background:#F2F2F2;font-size:14px;color:#333}
+  .m-chip.on{background:#07C160;color:#fff}
+  .m-range{width:100%;accent-color:#07C160}
+  .m-sheet-mask{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:70}
+  .m-sheet{position:fixed;left:0;right:0;bottom:0;background:#fff;border-radius:12px 12px 0 0;
+    z-index:71;max-height:80vh;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom)}
+  .m-sheet-h{display:flex;align-items:center;padding:14px 16px;border-bottom:.5px solid #E5E5E5;font-weight:600}
+  .m-sheet-h .x{margin-left:auto;color:#999;font-size:18px}
+  .m-sheet-b{padding:16px;overflow-y:auto}
   `;
 
   const state = {
     tab: 'quiz', screen: 'list',
-    quiz: [], idx: 0, results: [], answered: false,
+    quiz: [], idx: 0, results: [],
     recite: [], rIdx: 0, rShow: false,
-    keyword: '', editing: null
+    keyword: '', editing: null, busy: false, dataText: '',
+    filter: { subject: 'all', chapter: 'all', type: 'all', origOnly: false },
   };
 
   let rootEl = null;
@@ -75,6 +97,75 @@
     return n;
   };
 
+  /* ---------------- 弹层 ---------------- */
+  function openSheet(title, build) {
+    closeSheet();
+    const mask = el('div', 'm-sheet-mask');
+    mask.onclick = closeSheet;
+    const sheet = el('div', 'm-sheet');
+    const h = el('div', 'm-sheet-h');
+    h.appendChild(document.createTextNode(title));
+    const x = el('button', 'x', '✕');
+    x.onclick = closeSheet;
+    h.appendChild(x);
+    const b = el('div', 'm-sheet-b');
+    build(b, h);
+    sheet.appendChild(h); sheet.appendChild(b);
+    document.body.appendChild(mask);
+    document.body.appendChild(sheet);
+  }
+
+  function closeSheet() {
+    document.querySelectorAll('.m-sheet-mask,.m-sheet').forEach((n) => n.remove());
+  }
+
+  function openSettings() {
+    const s = Settings.data;
+    openSheet('答题设置', (body, head) => {
+      const f1 = el('div', 'm-field');
+      const label = el('label');
+      label.appendChild(document.createTextNode('本轮题数 '));
+      const val = el('b', '', String(s.count));
+      label.appendChild(val);
+      label.appendChild(document.createTextNode(' 题'));
+      const range = document.createElement('input');
+      range.type = 'range'; range.min = '1'; range.max = '20'; range.value = s.count; range.className = 'm-range';
+      range.oninput = () => { s.count = Number(range.value); val.textContent = s.count; };
+      f1.appendChild(label); f1.appendChild(range);
+      body.appendChild(f1);
+
+      const f2 = el('div', 'm-field');
+      f2.appendChild(el('label', '', '题型'));
+      const chips = el('div', 'm-chips');
+      [['all', '全部'], ['名词解释', '名词解释'], ['简答题', '简答题'], ['论述题', '论述题']].forEach(([v, t]) => {
+        const c = el('button', 'm-chip' + (s.type === v ? ' on' : ''), t);
+        c.onclick = () => {
+          s.type = v;
+          chips.querySelectorAll('.m-chip').forEach((n) => n.classList.remove('on'));
+          c.classList.add('on');
+        };
+        chips.appendChild(c);
+      });
+      f2.appendChild(chips);
+      body.appendChild(f2);
+
+      const f3 = el('div', 'm-field');
+      const cbLabel = el('label', 'm-check');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.checked = !!s.origOnly;
+      cb.onchange = () => { s.origOnly = cb.checked; };
+      cbLabel.appendChild(cb);
+      cbLabel.appendChild(document.createTextNode('只抽原题'));
+      f3.appendChild(cbLabel);
+      body.appendChild(f3);
+
+      const ok = el('button', 'btn btn-primary', '完成');
+      ok.style.width = '100%';
+      ok.onclick = () => { Settings.save(); closeSheet(); render(); };
+      body.appendChild(ok);
+    });
+  }
+
   /* ---------------- 渲染 ---------------- */
   function render() {
     const app = el('div', 'm-app' + (state.screen === 'quiz' ? ' in-session' : ''));
@@ -90,37 +181,47 @@
     rootEl.innerHTML = '';
     rootEl.appendChild(app);
     bindKeyboard(app);
-
-    const ta = document.getElementById('mInput');
-    if (ta && state.screen === 'quiz' && !state.results[state.idx]) {
-      setTimeout(() => ta.focus(), 60);
-    }
   }
 
   function renderHead() {
     const h = el('div', 'm-head');
     const titles = { quiz: '答题', recite: '背题', bank: '题库', stats: '统计' };
 
-    if (state.screen === 'quiz') {
+    if (state.screen === 'quiz' || state.screen === 'recite') {
+      const isQuiz = state.screen === 'quiz';
       const back = el('button', 'back', '‹');
-      back.onclick = () => { state.screen = 'list'; state.quiz = []; state.results = []; render(); };
+      back.onclick = () => {
+        if (isQuiz) { state.quiz = []; state.results = []; state.idx = 0; }
+        else { state.recite = []; state.rIdx = 0; state.rShow = false; }
+        state.screen = 'list';
+        render();
+      };
       h.appendChild(back);
-      h.appendChild(document.createTextNode('答题'));
-      h.appendChild(el('span', 'meta', (state.idx + 1) + ' / ' + state.quiz.length));
-    } else if (state.screen === 'recite') {
-      const back = el('button', 'back', '‹');
-      back.onclick = () => { state.screen = 'list'; state.recite = []; render(); };
-      h.appendChild(back);
-      h.appendChild(document.createTextNode('背题'));
-      h.appendChild(el('span', 'meta', (state.rIdx + 1) + ' / ' + state.recite.length));
+      h.appendChild(document.createTextNode(isQuiz ? '答题' : '背题'));
+      const arr = isQuiz ? state.quiz : state.recite;
+      const idx = isQuiz ? state.idx : state.rIdx;
+      h.appendChild(el('span', 'meta', (idx + 1) + ' / ' + arr.length));
     } else if (state.screen === 'editor') {
       const back = el('button', 'back', '‹');
       back.onclick = () => { state.screen = 'list'; state.editing = null; render(); };
       h.appendChild(back);
-      h.appendChild(document.createTextNode(state.editing ? '编辑题目' : '新增题目'));
+      h.appendChild(document.createTextNode(Bank.questions().some((x) => x.id === state.editing.id) ? '编辑题目' : '新增题目'));
+    } else if (state.screen === 'data') {
+      const back = el('button', 'back', '‹');
+      back.onclick = () => { state.screen = 'list'; render(); };
+      h.appendChild(back);
+      h.appendChild(document.createTextNode('导入 / 导出'));
     } else {
       h.appendChild(document.createTextNode(titles[state.tab] || '答题'));
+      if (state.tab === 'quiz' || state.tab === 'recite') {
+        const b = el('button', 'act', '⚙ 设置');
+        b.onclick = openSettings;
+        h.appendChild(b);
+      }
       if (state.tab === 'bank') {
+        const d = el('button', 'act', '⇅');
+        d.onclick = () => { state.screen = 'data'; state.dataText = ''; render(); };
+        h.appendChild(d);
         const add = el('button', 'act', '+ 新增');
         add.onclick = () => { state.editing = newQuestion(); state.screen = 'editor'; render(); };
         h.appendChild(add);
@@ -133,7 +234,14 @@
     const nav = el('div', 'm-nav');
     [['quiz', '答题'], ['recite', '背题'], ['bank', '题库'], ['stats', '统计']].forEach(([k, label]) => {
       const b = el('button', state.tab === k ? 'on' : '', label);
-      b.onclick = () => { state.tab = k; state.screen = 'list'; render(); };
+      b.onclick = () => {
+        if (k !== state.tab) {
+          state.quiz = []; state.results = []; state.idx = 0;
+          state.recite = []; state.rIdx = 0; state.rShow = false;
+        }
+        state.tab = k; state.screen = 'list';
+        render();
+      };
       nav.appendChild(b);
     });
     return nav;
@@ -143,18 +251,19 @@
     if (state.screen === 'quiz') return renderQuiz();
     if (state.screen === 'recite') return renderRecite();
     if (state.screen === 'editor') return renderEditor();
+    if (state.screen === 'data') return renderData();
     if (state.tab === 'quiz') return renderQuizList();
     if (state.tab === 'recite') return renderReciteList();
     if (state.tab === 'bank') return renderBankList();
     return renderStats();
   }
 
-  /* ---------------- 答题 ---------------- */
+  /* ---------- 答题 ---------- */
   function renderQuizList() {
     const wrap = el('div');
     Bank.groups().forEach((g) => {
       const ids = g.chapters.map((c) => c.id);
-      const total = Bank.pool(ids, {}).length;
+      const total = Bank.pool(ids, Settings.data).length;
       const row = el('div', 'm-item');
       row.innerHTML = '<div class="t">' + escapeHtml(g.name) +
         '<div class="s">' + g.chapters.length + ' 章 · ' + total + ' 题</div></div><div class="arr">›</div>';
@@ -166,9 +275,9 @@
   }
 
   function startQuiz(ids) {
-    const pool = Bank.pool(ids, {});
+    const pool = Bank.pool(ids, Settings.data);
     if (!pool.length) { alert('该条件下暂无题目'); return; }
-    state.quiz = App.buildQuiz(pool, 5);
+    state.quiz = App.shuffle(pool).slice(0, Math.min(Settings.data.count, pool.length));
     state.idx = 0; state.results = [];
     state.screen = 'quiz';
     render();
@@ -183,7 +292,8 @@
     if (res) {
       const score = el('div', 'm-score');
       score.innerHTML = '<span class="num ' + (res.pass ? 'ok' : 'bad') + '">' + res.score + '</span>' +
-        '<span class="badge ' + (res.pass ? 'green' : '') + '">' + (res.pass ? '达标' : '未达标') + '</span>';
+        '<span class="badge ' + (res.pass ? 'green' : '') + '">' + (res.pass ? '达标' : '未达标') + '</span>' +
+        '<span class="engine">' + (res.engine === 'semantic' ? '语义' : '字面') + '</span>';
       wrap.appendChild(score);
       wrap.appendChild(el('div', 'qmeta', '标准答案'));
       wrap.appendChild(el('div', 'std-box', q.answer || ''));
@@ -201,57 +311,62 @@
     m.appendChild(el('span', 'badge green', q.type || ''));
     const ch = Bank.chapterName(q.chapterId);
     if (ch.name) m.appendChild(el('span', 'badge', ch.name));
+    if (q.isOriginal) m.appendChild(el('span', 'badge', '原题'));
     return m;
   }
 
   function renderComposer() {
     const c = el('div', 'm-composer composer');
     const ta = document.createElement('textarea');
-    ta.id = 'mInput'; ta.rows = 1; ta.placeholder = '输入答案…';
-    const btn = el('button', 'send-btn', '发送');
+    ta.id = 'mInput'; ta.rows = 1;
+    ta.placeholder = state.busy ? '判分中…' : '输入答案…';
+    ta.disabled = state.busy;
+    const btn = el('button', 'send-btn', state.busy ? '…' : '发送');
+    btn.disabled = state.busy;
     btn.onclick = submitQuiz;
     c.appendChild(ta); c.appendChild(btn);
     return c;
   }
 
-  function submitQuiz() {
+  async function submitQuiz() {
+    if (state.busy) return;
     const ta = document.getElementById('mInput');
     const val = ta ? ta.value.trim() : '';
     if (!val) { alert('先写点答案'); return; }
     const q = state.quiz[state.idx];
-    const res = grade(val, q.answer || '');
+    state.busy = true; render();
+    const res = await App.grade(val, q.answer || '');
     state.results[state.idx] = res;
     Stats.record(q.id, res.score, res.pass);
+    state.busy = false;
     render();
     const body = document.querySelector('.m-body');
     if (body) body.scrollTop = 0;
   }
 
   function nextQuestion() {
-    if (state.idx < state.quiz.length - 1) {
-      state.idx += 1;
-      render();
-    } else {
+    if (state.idx < state.quiz.length - 1) { state.idx += 1; render(); }
+    else {
       const avg = Math.round(state.results.reduce((s, r) => s + (r ? r.score : 0), 0) / state.results.length);
       alert('本轮结束，平均 ' + avg + ' 分');
-      state.screen = 'list'; state.quiz = []; state.results = [];
+      state.quiz = []; state.results = []; state.idx = 0; state.screen = 'list';
       render();
     }
   }
 
-  /* ---------------- 背题 ---------------- */
+  /* ---------- 背题 ---------- */
   function renderReciteList() {
     const wrap = el('div');
     Bank.groups().forEach((g) => {
       const ids = g.chapters.map((c) => c.id);
-      const total = Bank.pool(ids, {}).length;
+      const total = Bank.pool(ids, Settings.data).length;
       const row = el('div', 'm-item');
       row.innerHTML = '<div class="t">' + escapeHtml(g.name) +
         '<div class="s">' + g.chapters.length + ' 章 · ' + total + ' 题</div></div><div class="arr">›</div>';
       row.onclick = () => {
-        const pool = Bank.pool(ids, {});
+        const pool = Bank.pool(ids, Settings.data);
         if (!pool.length) { alert('该条件下暂无题目'); return; }
-        state.recite = App.buildQuiz(pool, Math.min(5, pool.length));
+        state.recite = App.shuffle(pool).slice(0, Math.min(Settings.data.count, pool.length));
         state.rIdx = 0; state.rShow = false;
         state.screen = 'recite';
         render();
@@ -266,7 +381,6 @@
     const wrap = el('div', 'm-pad');
     wrap.appendChild(metaLine(q));
     wrap.appendChild(el('div', 'qtext', q.question || ''));
-
     if (state.rShow) {
       wrap.appendChild(el('div', 'qmeta', '标准答案'));
       wrap.appendChild(el('div', 'std-box', q.answer || ''));
@@ -278,35 +392,33 @@
       show.onclick = () => { state.rShow = true; render(); };
       wrap.appendChild(show);
     }
-
     const actions = el('div', 'm-actions');
     const prev = el('button', 'btn', '上一题');
-    prev.onclick = () => {
-      if (state.rIdx > 0) { state.rIdx -= 1; state.rShow = false; render(); }
-    };
+    prev.onclick = () => { if (state.rIdx > 0) { state.rIdx -= 1; state.rShow = false; render(); } };
     const next = el('button', 'btn btn-primary', '下一题');
     next.onclick = () => {
       if (state.rIdx < state.recite.length - 1) { state.rIdx += 1; state.rShow = false; render(); }
-      else { state.screen = 'list'; state.recite = []; render(); }
+      else { state.recite = []; state.screen = 'list'; render(); }
     };
     actions.appendChild(prev); actions.appendChild(next);
     wrap.appendChild(actions);
     return wrap;
   }
 
-  /* ---------------- 题库 ---------------- */
+  /* ---------- 题库 ---------- */
   function renderBankList() {
     const wrap = el('div');
     const search = el('div', 'm-search');
     const inp = document.createElement('input');
     inp.type = 'text'; inp.placeholder = '搜索题目或答案…'; inp.value = state.keyword;
-    inp.oninput = () => { state.keyword = inp.value; render(); if (state.keyword) { const t = document.querySelector('.m-search input'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } } };
+    inp.oninput = () => { const v = inp.value; state.keyword = v; render(); const t = document.querySelector('.m-search input'); if (t) { t.focus(); t.setSelectionRange(v.length, v.length); } };
     search.appendChild(inp);
     wrap.appendChild(search);
 
-    const kw = state.keyword.trim().toLowerCase();
-    const list = Bank.questions().filter((q) => !kw ||
-      (q.question || '').toLowerCase().includes(kw) || (q.answer || '').toLowerCase().includes(kw));
+    wrap.appendChild(buildFilterRow());
+    wrap.appendChild(buildVecBar());
+
+    const list = bankFiltered();
 
     wrap.appendChild(el('div', 'm-sec', '共 ' + list.length + ' 题'));
     list.slice(0, 200).forEach((q) => {
@@ -319,6 +431,69 @@
     });
     if (!list.length) wrap.appendChild(el('div', 'placeholder', '没有符合条件的题目'));
     return wrap;
+  }
+
+  function buildFilterRow() {
+    const f = state.filter;
+    const row = el('div', 'm-filters');
+    const mk = (options, value, onChange) => {
+      const s = document.createElement('select');
+      options.forEach(([v, t]) => {
+        const o = document.createElement('option');
+        o.value = v; o.textContent = t; o.selected = value === v;
+        s.appendChild(o);
+      });
+      s.onchange = () => onChange(s.value);
+      return s;
+    };
+    const subs = [['all', '全部科目']].concat(Bank.subjects().map((s) => [s.id, s.name]));
+    row.appendChild(mk(subs, f.subject, (v) => { f.subject = v; f.chapter = 'all'; render(); }));
+
+    const subj = Bank.subjects().find((s) => s.id === f.subject);
+    const chs = [['all', '全部章节']].concat((subj ? subj.chapters : Bank.subjects().flatMap((s) => s.chapters || [])).map((c) => [c.id, c.name]));
+    row.appendChild(mk(chs, f.chapter, (v) => { f.chapter = v; render(); }));
+
+    row.appendChild(mk([['all', '全部题型'], ['名词解释', '名词解释'], ['简答题', '简答题'], ['论述题', '论述题']], f.type, (v) => { f.type = v; render(); }));
+
+    const lab = el('label', 'm-orig');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.checked = f.origOnly;
+    cb.onchange = () => { f.origOnly = cb.checked; render(); };
+    lab.appendChild(cb);
+    lab.appendChild(document.createTextNode('只原题'));
+    row.appendChild(lab);
+    return row;
+  }
+
+  function buildVecBar() {
+    const p = App.Semantic.progress();
+    const wrap = el('div', 'm-vecbar');
+    const line = el('div', 'm-vecline');
+    const busy = App.Semantic.precomputing;
+    line.innerHTML = '<span>要点向量 ' + p.cached + ' / ' + p.total + (busy ? ' · 补齐中…' : '') + '</span><span>' + p.pct + '%</span>';
+    wrap.appendChild(line);
+    const track = el('div', 'm-vectrack');
+    const fill = el('div', 'm-vecfill');
+    fill.style.width = p.pct + '%';
+    track.appendChild(fill);
+    wrap.appendChild(track);
+    return wrap;
+  }
+
+  function bankFiltered() {
+    const f = state.filter;
+    const kw = state.keyword.trim().toLowerCase();
+    return Bank.questions().filter((q) => {
+      if (f.origOnly && !q.isOriginal) return false;
+      if (f.subject !== 'all' && q.subjectId !== f.subject) return false;
+      if (f.chapter !== 'all' && q.chapterId !== f.chapter) return false;
+      if (f.type !== 'all' && q.type !== f.type) return false;
+      if (kw) {
+        const hay = ((q.question || '') + ' ' + (q.answer || '')).toLowerCase();
+        if (!hay.includes(kw)) return false;
+      }
+      return true;
+    });
   }
 
   function newQuestion() {
@@ -338,41 +513,35 @@
     f1.appendChild(el('label', '', '题目'));
     const qIn = document.createElement('textarea');
     qIn.value = q.question || '';
-    f1.appendChild(qIn);
-    wrap.appendChild(f1);
+    f1.appendChild(qIn); wrap.appendChild(f1);
 
     const f2 = el('div', 'm-field');
     f2.appendChild(el('label', '', '答案'));
     const aIn = document.createElement('textarea');
     aIn.value = q.answer || '';
-    f2.appendChild(aIn);
-    wrap.appendChild(f2);
+    f2.appendChild(aIn); wrap.appendChild(f2);
 
     const f3 = el('div', 'm-field');
     f3.appendChild(el('label', '', '题型'));
     const tSel = document.createElement('select');
     ['名词解释', '简答题', '论述题'].forEach((v) => {
       const o = document.createElement('option');
-      o.value = v; o.textContent = v; o.selected = (q.type === v);
+      o.value = v; o.textContent = v; o.selected = q.type === v;
       tSel.appendChild(o);
     });
-    f3.appendChild(tSel);
-    wrap.appendChild(f3);
+    f3.appendChild(tSel); wrap.appendChild(f3);
 
     const f4 = el('div', 'm-field');
     f4.appendChild(el('label', '', '章节'));
     const cSel = document.createElement('select');
-    Bank.subjects().forEach((s) => {
-      (s.chapters || []).forEach((c) => {
-        const o = document.createElement('option');
-        o.value = s.id + '|' + c.id;
-        o.textContent = s.name + ' · ' + c.name;
-        o.selected = (q.subjectId === s.id && q.chapterId === c.id);
-        cSel.appendChild(o);
-      });
-    });
-    f4.appendChild(cSel);
-    wrap.appendChild(f4);
+    Bank.subjects().forEach((s) => (s.chapters || []).forEach((c) => {
+      const o = document.createElement('option');
+      o.value = s.id + '|' + c.id;
+      o.textContent = s.name + ' · ' + c.name;
+      o.selected = q.subjectId === s.id && q.chapterId === c.id;
+      cSel.appendChild(o);
+    }));
+    f4.appendChild(cSel); wrap.appendChild(f4);
 
     const f5 = el('div', 'm-field');
     const label = el('label', 'm-check');
@@ -380,8 +549,7 @@
     cb.type = 'checkbox'; cb.checked = !!q.isOriginal;
     label.appendChild(cb);
     label.appendChild(document.createTextNode('标记为原题'));
-    f5.appendChild(label);
-    wrap.appendChild(f5);
+    f5.appendChild(label); wrap.appendChild(f5);
 
     const actions = el('div', 'm-actions');
     const save = el('button', 'btn btn-primary', '保存');
@@ -394,20 +562,71 @@
       state.screen = 'list'; state.editing = null; render();
     };
     actions.appendChild(save);
-
     if (Bank.questions().some((x) => x.id === q.id)) {
       const del = el('button', 'btn', '删除');
       del.style.color = '#FA5151';
-      del.onclick = () => {
-        if (confirm('确定删除这道题？')) { Bank.remove(q.id); state.screen = 'list'; state.editing = null; render(); }
-      };
+      del.onclick = () => { if (confirm('确定删除这道题？')) { Bank.remove(q.id); state.screen = 'list'; state.editing = null; render(); } };
       actions.appendChild(del);
     }
     wrap.appendChild(actions);
     return wrap;
   }
 
-  /* ---------------- 统计 ---------------- */
+  /* ---------- 导入导出 ---------- */
+  function renderData() {
+    const wrap = el('div', 'm-pad');
+    const ta = document.createElement('textarea');
+    ta.className = 'm-textarea';
+    ta.placeholder = '粘贴题库文本，或点下面「导出当前题库」看看格式';
+    ta.value = state.dataText;
+    wrap.appendChild(ta);
+
+    const hint = el('div', 'm-sec',
+      '格式：章节：/ 题型：/ 题目：/ 答案：，答案可多行，原题加一行「原题：是」');
+    hint.style.padding = '10px 0';
+    hint.style.background = 'transparent';
+    wrap.appendChild(hint);
+
+    const row1 = el('div', 'm-actions');
+    const exp = el('button', 'btn', '导出当前题库');
+    exp.onclick = () => { ta.value = App.buildDocText(); };
+    const dl = el('button', 'btn', '下载 .doc');
+    dl.onclick = () => {
+      const blob = new Blob([App.buildDocFile()], { type: 'application/msword' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = '题库_' + Stats.todayKey() + '.doc';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+    };
+    row1.appendChild(exp); row1.appendChild(dl);
+    wrap.appendChild(row1);
+
+    const row2 = el('div', 'm-actions');
+    const add = el('button', 'btn btn-primary', '导入（追加）');
+    add.onclick = () => {
+      const parsed = App.parseDocText(ta.value);
+      if (!parsed.length) { alert('没有解析到题目'); return; }
+      const r = App.importQuestions(parsed, 'append');
+      alert('新增 ' + r.added + '，更新 ' + r.updated + '，跳过 ' + r.skipped);
+      state.screen = 'list'; render();
+    };
+    const rep = el('button', 'btn', '导入（覆盖）');
+    rep.style.color = '#FA5151';
+    rep.onclick = () => {
+      if (!confirm('覆盖会清空现有题库，确定？')) return;
+      const parsed = App.parseDocText(ta.value);
+      if (!parsed.length) { alert('没有解析到题目'); return; }
+      const r = App.importQuestions(parsed, 'replace');
+      alert('导入 ' + r.added + ' 题');
+      state.screen = 'list'; render();
+    };
+    row2.appendChild(rep); row2.appendChild(add);
+    wrap.appendChild(row2);
+    return wrap;
+  }
+
+  /* ---------- 统计 ---------- */
   function renderStats() {
     const wrap = el('div');
     wrap.appendChild(el('div', 'm-sec', '每日汇总'));
@@ -438,16 +657,22 @@
     reset.onclick = () => { if (confirm('确定重置全部统计？')) { Stats.reset(); render(); } };
     wrap.appendChild(reset);
 
+    const ms = el('div', 'm-sec', App.Semantic.label());
+    ms.style.textAlign = 'center';
+    ms.style.background = 'transparent';
+    ms.style.color = App.Semantic.status === 'ready' ? '#07C160' : (App.Semantic.status === 'failed' ? '#FA5151' : '#999');
+    wrap.appendChild(ms);
+
     const ver = el('div', 'm-sec', (App.VERSION || '') + ' · 共 ' + Bank.questions().length + ' 题');
     ver.style.textAlign = 'center';
     ver.style.paddingTop = '20px';
     ver.style.background = 'transparent';
-    ver.style.color = '#bbb';
+    ver.style.color = '#BBB';
     wrap.appendChild(ver);
     return wrap;
   }
 
-  /* ---------------- 键盘 ---------------- */
+  /* ---------- 键盘 ---------- */
   function bindKeyboard(app) {
     const vv = window.visualViewport;
     if (!vv) return;
@@ -468,6 +693,17 @@
   window.MobileApp = {
     mount(root) {
       ensureStyle();
+      if (!window.__mobVecPoll) {
+        window.__mobVecPoll = setInterval(function () {
+          if (!rootEl || state.tab !== 'bank' || state.screen !== 'list') return;
+          const p = App.Semantic.progress();
+          if (p.cached !== window.__mobVecLast) { window.__mobVecLast = p.cached; render(); }
+        }, 3000);
+      }
+      if (!window.__mobModelHooked) {
+        window.__mobModelHooked = true;
+        App.Semantic.onChange(function () { if (window.MobileApp && rootEl) render(); });
+      }
       rootEl = root;
       state.tab = 'quiz'; state.screen = 'list';
       render();
