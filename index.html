@@ -78,6 +78,7 @@
 
     var bankDone = 0, modelDone = 0, modelPctVal = 0;
     var needBank = false;
+    var firstModel = !localStorage.getItem('kq_model_seen');   // 只有第一次才弹遮罩
 
     function refresh(total) {
       var overall = Math.round((bankDone * 0.3) + (modelPctVal * 0.7));
@@ -86,7 +87,12 @@
       fillEl.style.width = overall + '%';
     }
 
-    function show() { mask.style.display = 'flex'; }
+    var maskTimer = null;
+    function show() {
+      mask.style.display = 'flex';
+      clearTimeout(maskTimer);
+      maskTimer = setTimeout(function () { mask.style.display = 'none'; }, 25000);
+    }
     function hide(delay) { setTimeout(function () { mask.style.display = 'none'; }, delay || 300); }
 
     App.Bank.load();
@@ -111,13 +117,14 @@
 
     // 阶段二：判分模型（延后一点，先让界面可交互）
     setTimeout(function () {
-      show();
+      if (firstModel) show();          // 已下载过就不再弹遮罩
       App.Semantic.onProgress(function (pct) {
         if (App.Semantic.status === 'ready') return;
         modelPctVal = pct; modelPct.textContent = pct + '%'; refresh();
       });
       App.Semantic.onChange(function (st) {
         if (st === 'ready') {
+          localStorage.setItem('kq_model_seen', '1');
           modelDone = 100; modelPctVal = 100; modelPct.textContent = '100%';
           tipEl.textContent = '就绪';
           refresh(); hide(500);

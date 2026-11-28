@@ -42,6 +42,13 @@
   .m-item .t{flex:1;min-width:0;font-size:16px}
   .m-item .s{font-size:13px;color:#999;margin-top:2px}
   .m-item .arr{color:#C7C7CC}
+  .m-chev{display:inline-flex;align-items:center;justify-content:center;width:20px;color:#B2B2B2;transition:transform .18s}
+  .m-chev.open{transform:rotate(180deg);color:#07C160}
+  .m-chap{display:flex;align-items:center;gap:10px;padding:13px 16px 13px 46px;border-bottom:1px solid #F5F5F5;
+    font-size:15px;color:#333}
+  .m-chap:active{background:#F7F7F7}
+  .m-chap .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .m-chap .n{color:#B2B2B2;font-size:13px}
   .m-pad{padding:16px}
   .m-pad .qtext{margin:10px 0 14px}
   .m-score{display:flex;align-items:center;gap:10px;margin:4px 0 14px}
@@ -90,7 +97,7 @@
     tab: 'quiz', screen: 'list',
     quiz: [], idx: 0, results: [],
     recite: [], rIdx: 0, rShow: false,
-    keyword: '', editing: null, busy: false, dataText: '', answers: {},
+    keyword: '', editing: null, busy: false, dataText: '', answers: {}, expanded: null,
     filter: { subject: 'all', chapter: 'all', type: 'all', origOnly: false },
   };
 
@@ -276,15 +283,8 @@
   /* ---------- 答题 ---------- */
   function renderQuizList() {
     const wrap = el('div');
-    Bank.groups().forEach((g) => {
-      const ids = g.chapters.map((c) => c.id);
-      const total = Bank.pool(ids, Settings.data).length;
-      const row = el('div', 'm-item');
-      row.innerHTML = '<div class="t">' + escapeHtml(g.name) +
-        '<div class="s">' + g.chapters.length + ' 章 · ' + total + ' 题</div></div><div class="arr">›</div>';
-      row.onclick = () => startQuiz(ids);
-      wrap.appendChild(row);
-    });
+    renderGroupsInto(wrap, (ids) => startQuiz(ids));
+
     if (!Bank.questions().length) wrap.appendChild(el('div', 'placeholder', '题库还是空的\n请等待题库包下载完成，或到「题库」里新增'));
     return wrap;
   }
@@ -425,23 +425,53 @@
   /* ---------- 背题 ---------- */
   function renderReciteList() {
     const wrap = el('div');
+    renderGroupsInto(wrap, (ids) => startReciteSession(ids));
+    return wrap;
+  }
+
+  function startReciteSession(ids) {
+    const pool = Bank.pool(ids, Settings.data);
+    if (!pool.length) { alert('该条件下暂无题目'); return; }
+    state.recite = App.shuffle(pool).slice(0, Math.min(Settings.data.count, pool.length));
+    state.rIdx = 0; state.rShow = false;
+    state.screen = 'recite';
+    render();
+  }
+
+  function renderGroupsInto(wrap, onPick, chapterOnly) {
     Bank.groups().forEach((g) => {
       const ids = g.chapters.map((c) => c.id);
       const total = Bank.pool(ids, Settings.data).length;
+      const open = state.expanded === g.key;
+
       const row = el('div', 'm-item');
-      row.innerHTML = '<div class="t">' + escapeHtml(g.name) +
+      row.innerHTML =
+        '<span class="m-chev' + (open ? ' open' : '') + '">' +
+        '<svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>' +
+        '</span>' +
+        '<div class="t">' + escapeHtml(g.name) +
         '<div class="s">' + g.chapters.length + ' 章 · ' + total + ' 题</div></div><div class="arr">›</div>';
-      row.onclick = () => {
-        const pool = Bank.pool(ids, Settings.data);
-        if (!pool.length) { alert('该条件下暂无题目'); return; }
-        state.recite = App.shuffle(pool).slice(0, Math.min(Settings.data.count, pool.length));
-        state.rIdx = 0; state.rShow = false;
-        state.screen = 'recite';
-        render();
+
+      row.onclick = (e) => {
+        if (e.target.closest('.m-chev')) {
+          state.expanded = open ? null : g.key;
+          render();
+          return;
+        }
+        onPick(ids);
       };
       wrap.appendChild(row);
+
+      if (open) {
+        g.chapters.forEach((c) => {
+          const n = Bank.pool([c.id], Settings.data).length;
+          const cr = el('div', 'm-chap');
+          cr.innerHTML = '<span class="t">' + escapeHtml(c.name) + '</span><span class="n">' + n + ' 题</span>';
+          cr.onclick = () => onPick([c.id]);
+          wrap.appendChild(cr);
+        });
+      }
     });
-    return wrap;
   }
 
   function renderRecite() {

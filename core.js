@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION = 'v1.9.1 · 2026-11-28';
+  const VERSION = 'v1.11.0 · 2026-11-28';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
   const LS_SET = 'kaoyanQuizSettings_v1';
@@ -284,7 +284,11 @@
     points.forEach((p) => { if (flat.includes(plainText(p).slice(0, 12))) hit += 1; });
     const hitRate = points.length ? hit / points.length : 0;
     const lit = literalCoverage(answer, reference);
-    const score = Math.round(Math.max(0, Math.min(100, 100 * (0.55 * hitRate + 0.45 * lit))));
+
+    let score = 100 * (0.72 * hitRate + 0.28 * lit);
+    // 兜底：一个要点都没命中，且字面覆盖很低 → 封顶 30
+    if (hit === 0 && lit < 0.25) score = Math.min(score, 30);
+    score = Math.round(Math.max(0, Math.min(100, score)));
     return { score, pass: score >= 50, hitRate, literal: lit, engine: 'literal' };
   }
 
@@ -452,33 +456,51 @@
       return dot;
     },
 
+    // 余弦校准：0.45 以下视作无关，0.82 以上视作同义
+    calib(cos) {
+      const v = (cos - 0.50) / (0.86 - 0.50);   // 更严：0.50 以下记 0
+      return Math.max(0, Math.min(1, v));
+    },
+
     async grade(answer, reference) {
       const points = splitPoints(reference);
       const ansVec = await this.embed(answer);
       const flat = plainText(answer).toLowerCase();
+
       let hit = 0;
-      let simSum = 0;
+      let calibSum = 0;
+      const HIT_COS = 0.74;
+
       for (const p of points) {
         const litHit = flat.includes(plainText(p).slice(0, 12).toLowerCase());
-        let sim = 0;
+        let cos = 0;
         try {
           const pv = await this.embed(p);
-          sim = this.cosine(ansVec, pv);
-        } catch (e) { sim = 0; }
-        simSum += Math.max(0, sim);
-        if (litHit || sim >= 0.66) hit += 1;
+          cos = this.cosine(ansVec, pv);
+        } catch (e) { cos = 0; }
+        calibSum += this.calib(cos);
+        if (litHit || cos >= HIT_COS) hit += 1;
       }
+
       const hitRate = points.length ? hit / points.length : 0;
-      const semNorm = points.length ? Math.min(1, simSum / points.length) : 0;
+      const calibMean = points.length ? calibSum / points.length : 0;
       const lit = literalCoverage(answer, reference);
-      let score;
-      if (points.length > 1) {
-        score = 100 * (0.35 * hitRate + 0.30 * semNorm + 0.35 * lit);
-      } else {
-        score = 100 * (0.40 * semNorm + 0.60 * lit);
-      }
+
+      // 长度惩罚：答案明显比参考答案短，按比例打折（用平方根软化）
+      const lenAns = plainText(answer).length || 1;
+      const lenRef = plainText(reference).length || 1;
+      const lenFactor = Math.min(1, 0.5 + 0.5 * Math.sqrt(lenAns / lenRef));
+
+      let base = 0.72 * calibMean + 0.28 * hitRate;
+      let score = 100 * base * lenFactor;
+
+      // 命中太少 → 封顶
+      if (hitRate < 0.4) score = Math.min(score, 55);
+      // 几乎无关 → 更低封顶
+      if (calibMean < 0.15 && lit < 0.2) score = Math.min(score, 20);
+
       score = Math.round(Math.max(0, Math.min(100, score)));
-      return { score, pass: score >= 50, hitRate, literal: lit, semantic: semNorm, engine: 'semantic' };
+      return { score, pass: score >= 50, hitRate, literal: lit, semantic: calibMean, engine: 'semantic' };
     }
   };
 

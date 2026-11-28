@@ -22,6 +22,13 @@
   .p-item.on{background:#F2FBF5}
   .p-item .t{flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .p-item .s{font-size:12px;color:#999}
+  .p-chev{display:inline-flex;align-items:center;justify-content:center;width:18px;color:#B2B2B2;transition:transform .18s}
+  .p-chev.open{transform:rotate(180deg);color:#07C160}
+  .p-chap{display:flex;align-items:center;gap:10px;padding:10px 16px 10px 42px;border-bottom:1px solid #F5F5F5;
+    font-size:13px;color:#444;cursor:pointer}
+  .p-chap:hover{background:#FAFAFA}
+  .p-chap .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .p-chap .n{color:#B2B2B2;font-size:12px}
   .p-search{padding:8px 12px;border-bottom:.5px solid #E5E5E5}
   .p-filters{display:flex;gap:6px;padding:8px 10px;border-bottom:.5px solid #E5E5E5;flex-wrap:wrap;align-items:center;background:#FCFCFC}
   .p-filters select{flex:1 1 30%;min-width:0;padding:6px 6px;border:.5px solid #E5E5E5;border-radius:6px;font-size:12px;background:#fff}
@@ -94,7 +101,7 @@
     tab: 'quiz', quiz: [], idx: 0, results: [],
     recite: [], rIdx: 0, rShow: false,
     keyword: '', editing: null, statsSel: null, finished: false, answers: {},
-    startedAt: 0,
+    startedAt: 0, expanded: null,
     filter: { subject: 'all', chapter: 'all', type: 'all', origOnly: false },
     busy: false
   };
@@ -365,11 +372,35 @@
       Bank.groups().forEach((g) => {
         const ids = g.chapters.map((c) => c.id);
         const total = Bank.pool(ids, Settings.data).length;
+        const open = state.expanded === g.key;
+
         const row = el('div', 'p-item');
-        row.innerHTML = '<div class="t">' + escapeHtml(g.name) + '<div class="s">' + g.chapters.length +
+        row.innerHTML =
+          '<span class="p-chev' + (open ? ' open' : '') + '">' +
+          '<svg viewBox="0 0 24 24" width="14" height="14"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>' +
+          '</span>' +
+          '<div class="t">' + escapeHtml(g.name) + '<div class="s">' + g.chapters.length +
           ' 章 · ' + total + ' 题</div></div>';
-        row.onclick = () => state.tab === 'quiz' ? startQuiz(ids) : startRecite(ids);
+
+        row.onclick = (e) => {
+          if (e.target.closest('.p-chev')) {
+            state.expanded = open ? null : g.key;
+            render();
+            return;
+          }
+          state.tab === 'quiz' ? startQuiz(ids) : startRecite(ids);
+        };
         body.appendChild(row);
+
+        if (open) {
+          g.chapters.forEach((c) => {
+            const n = Bank.pool([c.id], Settings.data).length;
+            const cr = el('div', 'p-chap');
+            cr.innerHTML = '<span class="t">' + escapeHtml(c.name) + '</span><span class="n">' + n + ' 题</span>';
+            cr.onclick = () => { state.tab === 'quiz' ? startQuiz([c.id]) : startRecite([c.id]); };
+            body.appendChild(cr);
+          });
+        }
       });
     } else if (state.tab === 'bank') {
       const search = el('div', 'p-search');
