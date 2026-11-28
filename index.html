@@ -38,9 +38,19 @@
     root.innerHTML = '';
     var ui = pc ? window.PCApp : window.MobileApp;
     if (ui && typeof ui.mount === 'function') {
-      ui.mount(root);
-      mounted = pc ? 'pc' : 'mobile';
+      try {
+        ui.mount(root);
+        mounted = pc ? 'pc' : 'mobile';
+        return;
+      } catch (err) {
+        root.innerHTML = '<div style="padding:40px 20px;font:14px/1.8 system-ui;color:#666">' +
+          '界面加载出错：' + (err && err.message ? err.message : err) +
+          '<br><br>请按 Ctrl+F5 强制刷新；若仍失败，说明 ' + (pc ? 'ui-pc.js' : 'ui-mobile.js') + ' 没能加载。</div>';
+        return;
+      }
     }
+    root.innerHTML = '<div style="padding:40px 20px;font:14px/1.8 system-ui;color:#666">' +
+      '脚本未加载：' + (pc ? 'ui-pc.js' : 'ui-mobile.js') + '<br>请强制刷新（Ctrl+F5）。</div>';
   }
 
   async function boot() {

@@ -240,8 +240,17 @@
     render();
   }
 
+
+  function ensureStyle() {
+    if (document.getElementById('ui-pc-style')) return;
+    const s = document.createElement('style');
+    s.id = 'ui-pc-style';
+    s.textContent = CSS;
+    document.head.appendChild(s);
+  }
   window.PCApp = {
     mount(root) {
+      ensureStyle();
       rootEl = root;
       state.tab = 'quiz';
       state.quiz = [];

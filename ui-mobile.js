@@ -288,8 +288,17 @@
     vv.addEventListener('scroll', apply);
   }
 
+
+  function ensureStyle() {
+    if (document.getElementById('ui-mobile-style')) return;
+    const s = document.createElement('style');
+    s.id = 'ui-mobile-style';
+    s.textContent = CSS;
+    document.head.appendChild(s);
+  }
   window.MobileApp = {
     mount(root) {
+      ensureStyle();
       rootEl = root;
       state.tab = 'quiz';
       state.screen = 'list';
