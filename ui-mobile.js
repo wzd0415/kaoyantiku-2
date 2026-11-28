@@ -292,9 +292,9 @@
     if (res) {
       const score = el('div', 'm-score');
       score.innerHTML = '<span class="num ' + (res.pass ? 'ok' : 'bad') + '">' + res.score + '</span>' +
-        '<span class="badge ' + (res.pass ? 'green' : '') + '">' + (res.pass ? '达标' : '未达标') + '</span>' +
-        '<span class="engine">' + (res.engine === 'semantic' ? '语义' : '字面') + '</span>';
+        '<span class="badge ' + (res.pass ? 'green' : '') + '">' + (res.pass ? '达标' : '未达标') + '</span>';
       wrap.appendChild(score);
+      wrap.appendChild(detailLine(res));
       wrap.appendChild(el('div', 'qmeta', '标准答案'));
       wrap.appendChild(el('div', 'std-box', q.answer || ''));
       const actions = el('div', 'm-actions');
@@ -304,6 +304,20 @@
       wrap.appendChild(actions);
     }
     return wrap;
+  }
+
+  function detailLine(res) {
+    const d = el('div', 'grade-detail');
+    const parts = [
+      '命中要点 ' + Math.round(res.hitRate * 100) + '%',
+      '字面覆盖 ' + Math.round(res.literal * 100) + '%'
+    ];
+    if (typeof res.semantic === 'number') parts.push('语义相似 ' + res.semantic.toFixed(2));
+    d.textContent = parts.join(' · ');
+    d.style.fontSize = '12px';
+    d.style.color = '#999';
+    d.style.margin = '-6px 0 12px';
+    return d;
   }
 
   function metaLine(q) {
@@ -676,17 +690,40 @@
   function bindKeyboard(app) {
     const vv = window.visualViewport;
     if (!vv) return;
+
     const apply = () => {
-      const h = vv.height || window.innerHeight;
-      app.style.height = h + 'px';
-      const kb = Math.max(0, window.innerHeight - h - vv.offsetTop);
-      if (kb > 120) {
+      const visible = vv.height || window.innerHeight;
+      const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+
+      // 1) 按可视高度重排整体
+      app.style.height = visible + 'px';
+
+      // 2) 输入条强制贴到键盘上沿（部分安卓不会自动收缩布局）
+      const composer = app.querySelector('.m-composer');
+      if (composer) {
+        composer.style.transform = kb > 100 ? 'translateY(-' + kb + 'px)' : '';
+        composer.style.position = kb > 100 ? 'fixed' : 'static';
+        composer.style.left = kb > 100 ? '0' : 'auto';
+        composer.style.right = kb > 100 ? '0' : 'auto';
+        composer.style.bottom = kb > 100 ? '0' : 'auto';
+        composer.style.zIndex = kb > 100 ? '30' : 'auto';
+      }
+
+      // 3) 键盘打开时把内容滚到顶部，保证题目可见
+      if (kb > 100) {
         const body = app.querySelector('.m-body');
-        if (body) setTimeout(() => { body.scrollTop = body.scrollHeight; }, 30);
+        if (body) setTimeout(() => { body.scrollTop = 0; }, 30);
       }
     };
+
     vv.addEventListener('resize', apply);
     vv.addEventListener('scroll', apply);
+    document.addEventListener('focusin', (e) => {
+      if (e.target && (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT')) {
+        setTimeout(apply, 50); setTimeout(apply, 250); setTimeout(apply, 600);
+      }
+    });
+    document.addEventListener('compositionend', () => setTimeout(apply, 30));
     apply();
   }
 

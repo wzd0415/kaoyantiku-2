@@ -60,7 +60,8 @@
     await loadUI(isPC());
     mount();                       // 先用本地已有的题库渲染，不等待网络
 
-    App.Semantic.init();                 // 后台加载判分模型，失败自动降级为字面判分
+    // 判分模型延后加载：先让界面和键盘逻辑跑起来，空闲时再下模型
+    setTimeout(function () { App.Semantic.init(); }, 2500);
 
     App.Bank.loadPack().then(function (changed) {
       if (!changed) return;

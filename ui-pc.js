@@ -38,7 +38,7 @@
   .p-detail-body{flex:1;overflow-y:auto;padding:20px 24px}
   .p-detail-foot{flex:0 0 auto;padding:10px 16px;background:#F7F7F7;border-top:.5px solid #E0E0E0;
     display:flex;gap:8px;align-items:flex-end}
-  .p-detail-foot textarea{flex:1}
+  .p-detail-foot textarea{flex:1;min-height:114px;max-height:320px;line-height:1.7;padding:10px 12px;font-size:15px}
   .p-score{display:flex;align-items:center;gap:10px;margin:6px 0 16px}
   .p-score .num{font-size:32px;font-weight:700}
   .p-score .num.ok{color:#07C160}
@@ -389,9 +389,9 @@
         if (res) {
           const score = el('div', 'p-score');
           score.innerHTML = '<span class="num ' + (res.pass ? 'ok' : 'bad') + '">' + res.score + '</span>' +
-            '<span class="badge ' + (res.pass ? 'green' : '') + '">' + (res.pass ? '达标' : '未达标') + '</span>' +
-            '<span class="engine">' + (res.engine === 'semantic' ? '语义判分' : '字面判分') + '</span>';
+            '<span class="badge ' + (res.pass ? 'green' : '') + '">' + (res.pass ? '达标' : '未达标') + '</span>';
           inner.appendChild(score);
+          inner.appendChild(detailLine(res));
           inner.appendChild(el('div', 'qmeta', '标准答案'));
           inner.appendChild(el('div', 'std-box', q.answer || ''));
           const actions = el('div', 'p-actions');
@@ -427,10 +427,23 @@
       if (isQuiz && !state.results[idx]) {
         const foot = el('div', 'p-detail-foot composer');
         const ta = document.createElement('textarea');
-        ta.id = 'pInput'; ta.rows = 1;
-        ta.placeholder = state.busy ? '判分中…' : '输入答案…（Ctrl+Enter 提交）';
+        ta.id = 'pInput'; ta.rows = 4;
+        ta.placeholder = state.busy ? '判分中…' : '输入答案…（连按两次空格提交）';
         ta.disabled = state.busy;
-        ta.onkeydown = (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') submitQuiz(); };
+
+        let composing = false;
+        let lastSpace = 0;
+        ta.addEventListener('compositionstart', () => { composing = true; });
+        ta.addEventListener('compositionend', () => { composing = false; });
+        ta.onkeydown = (e) => {
+          if (e.isComposing || composing) return;          // 输入法选词不算
+          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { submitQuiz(); return; }
+          if (e.key === ' ' || e.code === 'Space') {
+            const now = Date.now();
+            if (now - lastSpace < 450) { e.preventDefault(); lastSpace = 0; submitQuiz(); }
+            else lastSpace = now;
+          }
+        };
         const btn = el('button', 'send-btn', state.busy ? '…' : '发送');
         btn.disabled = state.busy;
         btn.onclick = submitQuiz;
@@ -545,6 +558,20 @@
     }
     wrap.appendChild(head); wrap.appendChild(body);
     return wrap;
+  }
+
+  function detailLine(res) {
+    const d = el('div', 'grade-detail');
+    const parts = [
+      '命中要点 ' + Math.round(res.hitRate * 100) + '%',
+      '字面覆盖 ' + Math.round(res.literal * 100) + '%'
+    ];
+    if (typeof res.semantic === 'number') parts.push('语义相似 ' + res.semantic.toFixed(2));
+    d.textContent = parts.join(' · ');
+    d.style.fontSize = '12px';
+    d.style.color = '#999';
+    d.style.margin = '-6px 0 12px';
+    return d;
   }
 
   function metaLine(q) {
