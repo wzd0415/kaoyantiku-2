@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION = 'v1.13.6 · 2026-11-28';
+  const VERSION = 'v1.15.6 · 2026-11-29';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
   const LS_SET = 'kaoyanQuizSettings_v1';
@@ -88,7 +88,7 @@
 
   /* ---------- 设置 ---------- */
   const Settings = {
-    data: { count: 5, type: 'all', origOnly: false },
+    data: { count: 5, type: 'all', origOnly: false, anim: false },
     load() {
       try {
         const raw = localStorage.getItem(LS_SET);

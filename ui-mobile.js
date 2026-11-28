@@ -9,14 +9,20 @@
   .m-app{height:100dvh;display:flex;flex-direction:column;background:#fff}
   .m-head{flex:0 0 auto;display:flex;align-items:center;gap:8px;background:#F7F7F7;
     border-bottom:.5px solid #E5E5E5;padding:0 16px;font-size:16px;font-weight:600;height:50px}
-  .m-head .back{color:#666;font-size:20px;line-height:1;padding:0 6px 0 0}
+  .m-head .back{color:#666;font-size:20px;line-height:1;padding:0 6px 0 0;transition:opacity .15s,transform .1s}
+  .m-head .back:active{opacity:.45;transform:scale(.92)}
   .m-head .meta{margin-left:auto;font-size:13px;font-weight:400;color:#999}
-  .m-head .act{margin-left:auto;font-size:14px;font-weight:400;color:#07C160;padding:4px 6px}
+  .m-head .act{margin-left:auto;font-size:14px;font-weight:400;color:#07C160;padding:4px 8px;
+    border-radius:6px;transition:background .15s,transform .1s}
+  .m-head .act:active{background:#E9F8F0;transform:scale(.96)}
   .m-head .act + .act{margin-left:6px}
-  .m-body{flex:1 1 auto;min-height:0;overflow-y:auto;background:#fff}
+  .m-body{flex:1 1 auto;min-height:0;overflow-y:auto;background:#fff;contain:layout paint}
   .m-nav{flex:0 0 auto;display:flex;background:#F7F7F7;border-top:.5px solid #E5E5E5;
     padding-bottom:env(safe-area-inset-bottom);height:50px}
-  .m-nav button{flex:1;display:flex;align-items:center;justify-content:center;font-size:15px;color:#7A7A7A}
+  .m-nav button{flex:1;display:flex;align-items:center;justify-content:center;font-size:15px;color:#7A7A7A;
+    transition:color .15s,background .15s}
+  .m-nav button:active{background:#EDEDED}
+  .m-nav button.on:active{background:#E9F8F0}
   .m-nav button.on{color:#07C160}
   .m-result-head{display:flex;align-items:baseline;gap:10px;margin:6px 0 14px}
   .m-result-head .num{font-size:40px;font-weight:700}
@@ -26,7 +32,9 @@
   .m-result-stat{display:flex;gap:18px;font-size:13px;color:#666;padding:0 0 14px;border-bottom:.5px solid #F0F0F0}
   .m-result-stat b{color:#191919}
   .m-result-list{border-bottom:.5px solid #F0F0F0;border-top:.5px solid #F0F0F0}
-  .m-result-row{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:.5px solid #F5F5F5;font-size:14px}
+  .m-result-row{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:.5px solid #F5F5F5;font-size:14px;
+    transition:background .15s}
+  .m-result-row:active{background:#F2F2F2}
   .m-result-row .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .m-result-row .s{font-weight:600}
   .m-result-row .s.ok{color:#07C160}
@@ -38,15 +46,20 @@
     padding:8px 12px;background:#F7F7F7;border-top:.5px solid #E0E0E0}
   .m-composer textarea{flex:1}
   .m-item{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid #F2F2F2}
-  .m-item:active{background:#F2F2F2}
+  .m-item:active{background:#EFEFEF}
   .m-item .t{flex:1;min-width:0;font-size:16px}
   .m-item .s{font-size:13px;color:#999;margin-top:2px}
   .m-item .arr{color:#C7C7CC}
-  .m-chev{display:inline-flex;align-items:center;justify-content:center;width:20px;color:#B2B2B2;transition:transform .18s}
+  .m-chev{display:inline-flex;align-items:center;justify-content:center;
+    width:40px;height:44px;margin:-10px 0 -10px -10px;color:#B2B2B2;
+    transform:rotate(0deg);
+    transition:transform .28s cubic-bezier(.4,0,.2,1),background .15s,color .2s ease;border-radius:8px}
+  .m-chev:active{background:#EFEFEF}
   .m-chev.open{transform:rotate(180deg);color:#07C160}
+  .m-chaps{}
   .m-chap{display:flex;align-items:center;gap:10px;padding:13px 16px 13px 46px;border-bottom:1px solid #F5F5F5;
     font-size:15px;color:#333}
-  .m-chap:active{background:#F2F2F2}
+  .m-chap:active{background:#EFEFEF}
   .m-chap .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .m-chap .n{color:#B2B2B2;font-size:13px}
 
@@ -58,6 +71,10 @@
   .m-score .num.bad{color:#FA5151}
   .m-score .engine{font-size:12px;color:#BBB}
   .m-actions{display:flex;gap:10px;margin-top:16px}
+  .m-actions .btn{flex:1;height:46px;font-size:15px;transition:transform .08s,filter .08s,background .15s}
+  .m-actions .btn:active{transform:scale(.96);filter:brightness(.9)}
+  .m-btn-solo{height:46px;font-size:15px;transition:transform .08s,filter .08s}
+  .m-btn-solo:active{transform:scale(.96);filter:brightness(.9)}
   .m-btn-solo{width:100%;margin-top:12px}
   .placeholder{padding:60px 20px;text-align:center;color:#999;font-size:14px;line-height:2}
   .m-field{margin-bottom:14px}
@@ -78,12 +95,17 @@
   .m-vecline{display:flex;justify-content:space-between;font-size:11px;color:#999;margin-bottom:4px}
   .m-vectrack{height:4px;background:#EFEFEF;border-radius:2px;overflow:hidden}
   .m-vecfill{height:100%;background:#07C160;transition:width .3s}
-  .m-search input{width:100%;padding:8px 12px;border-radius:6px;border:0;background:#fff;font-size:15px}
+  .m-search input{width:100%;padding:8px 12px;border-radius:6px;border:0;background:#fff;font-size:15px;
+    box-shadow:0 0 0 0 transparent;transition:box-shadow .15s}
+  .m-search input:focus{outline:none;box-shadow:0 0 0 1px #07C160 inset}
   .m-sec{padding:12px 16px;font-size:13px;color:#999;background:#F7F7F7}
   .m-textarea{width:100%;min-height:260px;padding:12px;border:.5px solid #E5E5E5;border-radius:6px;
     font-size:13px;line-height:1.7;font-family:inherit}
   .m-chips{display:flex;gap:8px;flex-wrap:wrap}
-  .m-chip{padding:6px 14px;border-radius:6px;background:#F2F2F2;font-size:14px;color:#333}
+  .m-chip{padding:6px 14px;border-radius:6px;background:#F2F2F2;font-size:14px;color:#333;
+    transition:background .15s,color .15s,transform .1s}
+  .m-chip:active{transform:scale(.96)}
+  .m-chip.on:active{background:#06AD56}
   .m-chip.on{background:#07C160;color:#fff}
   .m-range{width:100%;accent-color:#07C160}
   .m-sheet-mask{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:70}
@@ -98,7 +120,7 @@
     tab: 'quiz', screen: 'list',
     quiz: [], idx: 0, results: [],
     recite: [], rIdx: 0, rShow: false,
-    keyword: '', editing: null, busy: false, dataText: '', answers: {}, expanded: null,
+    keyword: '', editing: null, busy: false, dataText: '', answers: {}, expanded: null, justOpened: null,
     filter: { subject: 'all', chapter: 'all', type: 'all', origOnly: false },
   };
 
@@ -181,6 +203,7 @@
       f3.appendChild(cbLabel);
       body.appendChild(f3);
 
+
       const ok = el('button', 'btn btn-primary', '完成');
       ok.style.width = '100%';
       ok.onclick = () => { Settings.save(); closeSheet(); render(); };
@@ -262,7 +285,7 @@
           state.quiz = []; state.results = []; state.idx = 0; state.answers = {};
           state.recite = []; state.rIdx = 0; state.rShow = false;
         }
-        state.tab = k; state.screen = 'list';
+        state.tab = k; state.screen = 'list'; state.expanded = null;
         render();
       };
       nav.appendChild(b);
@@ -293,6 +316,7 @@
   }
 
   function startQuiz(ids) {
+    state.expanded = null;
     const pool = Bank.pool(ids, Settings.data);
     if (!pool.length) { alert('该条件下暂无题目'); return; }
     state.quiz = App.shuffle(pool).slice(0, Math.min(Settings.data.count, pool.length));
@@ -434,14 +458,59 @@
     return wrap;
   }
 
+
+  /* 轻量高度补间：只改 height，重绘被 contain 限制在列表内 */
+  function tweenHeight(node, from, to, dur, done) {
+    const start = performance.now();
+    node.style.overflow = 'hidden';
+    node.style.height = from + 'px';
+    function step(now) {
+      const t = Math.min(1, (now - start) / dur);
+      const e = 1 - Math.pow(1 - t, 3);          // ease-out cubic
+      node.style.height = (from + (to - from) * e) + 'px';
+      if (t < 1) requestAnimationFrame(step);
+      else { node.style.height = ''; node.style.overflow = ''; done && done(); }
+    }
+    requestAnimationFrame(step);
+  }
+
+  const chapCountCache = new Map();
+
+  function chapterCount(chapterId) {
+    const sig = chapterId + '|' + Settings.data.type + '|' + (Settings.data.origOnly ? 1 : 0);
+    if (chapCountCache.has(sig)) return chapCountCache.get(sig);
+    const n = Bank.pool([chapterId], Settings.data).length;
+    chapCountCache.set(sig, n);
+    return n;
+  }
+
+  function buildChapterBoxM(g, onPick) {
+    const box = el('div', 'm-chaps');
+    let html = '';
+    g.chapters.forEach((c) => {
+      html += '<div class="m-chap" data-cid="' + escapeHtml(c.id) + '">' +
+        '<span class="t">' + escapeHtml(c.name) + '</span>' +
+        '<span class="n">' + chapterCount(c.id) + ' 题</span></div>';
+    });
+    box.innerHTML = html;
+    box.onclick = (ev) => {
+      const row = ev.target.closest('.m-chap');
+      if (!row) return;
+      onPick([row.getAttribute('data-cid')]);
+    };
+    return box;
+  }
+
   function startWithList(list) {
     if (!list.length) { alert('该条件下暂无题目'); return; }
+    state.expanded = null;
     state.quiz = list; state.idx = 0; state.results = []; state.answers = {};
     state.screen = 'quiz'; pushScreen('quiz'); render();
   }
 
   function startReciteWithList(list) {
     if (!list.length) { alert('该条件下暂无题目'); return; }
+    state.expanded = null;
     state.recite = list; state.rIdx = 0; state.rShow = false;
     state.screen = 'recite'; pushScreen('recite'); render();
   }
@@ -463,6 +532,7 @@
   }
 
   function startReciteSession(ids) {
+    state.expanded = null;
     const pool = Bank.pool(ids, Settings.data);
     if (!pool.length) { alert('该条件下暂无题目'); return; }
     state.recite = App.shuffle(pool).slice(0, Math.min(Settings.data.count, pool.length));
@@ -470,6 +540,26 @@
     state.screen = 'recite';
     pushScreen('recite');
     render();
+  }
+
+
+  function animateExpand(node) {
+    if (!node) return;
+    const h = node.scrollHeight;
+    node.style.height = '0px';
+    node.style.overflow = 'hidden';
+    node.style.transition = 'none';
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        node.style.transition = 'height .24s cubic-bezier(.25,.8,.3,1)';
+        node.style.height = h + 'px';
+      });
+    });
+    setTimeout(function () {
+      node.style.height = '';
+      node.style.overflow = '';
+      node.style.transition = '';
+    }, 300);
   }
 
   function renderGroupsInto(wrap, onPick) {
@@ -488,8 +578,31 @@
 
       row.onclick = (e) => {
         if (e.target.closest('.m-chev')) {
-          state.expanded = open ? null : g.key;
-          render();
+          e.stopPropagation();
+          const chev = row.querySelector('.m-chev');
+          const has = row.nextElementSibling && row.nextElementSibling.classList.contains('m-chaps');
+
+          wrap.querySelectorAll('.m-chaps').forEach(function (other) {
+            if (other !== row.nextElementSibling) {
+              const prevChev = other.previousElementSibling && other.previousElementSibling.querySelector('.m-chev');
+              if (prevChev) prevChev.classList.remove('open');
+              other.remove();
+            }
+          });
+
+          if (has) {
+            const box = row.nextElementSibling;
+            chev.classList.remove('open');
+            state.expanded = null;
+            tweenHeight(box, box.offsetHeight, 0, 240, function () { box.remove(); });
+          } else {
+            const nb = buildChapterBoxM(g, onPick);
+            row.after(nb);
+            chev.classList.add('open');
+            state.expanded = g.key;
+            const h = nb.scrollHeight || nb.offsetHeight || nb.getBoundingClientRect().height;
+            if (h > 0) tweenHeight(nb, 0, h, 280);
+          }
           return;
         }
         onPick(ids);
@@ -497,13 +610,17 @@
       wrap.appendChild(row);
 
       if (open) {
-        g.chapters.forEach((c) => {
+        const box = el('div', 'm-chaps');
+        g.chapters.forEach((c, ci) => {
           const n = Bank.pool([c.id], Settings.data).length;
           const cr = el('div', 'm-chap');
+          cr.style.animationDelay = (ci * 18) + 'ms';
           cr.innerHTML = '<span class="t">' + escapeHtml(c.name) + '</span><span class="n">' + n + ' 题</span>';
           cr.onclick = () => onPick([c.id]);
-          wrap.appendChild(cr);
+          box.appendChild(cr);
         });
+        wrap.appendChild(box);
+
       }
     });
   }
@@ -854,6 +971,7 @@
   }
 
   function backToList() {
+    state.expanded = null;
     state.quiz = []; state.results = []; state.idx = 0; state.answers = {};
     state.recite = []; state.rIdx = 0; state.rShow = false;
     state.editing = null;
@@ -869,6 +987,11 @@
 
   window.MobileApp = {
     mount(root) {
+      // iOS Safari：没有 touchstart 监听时 :active 不生效
+      if (!window.__mobTouchHooked) {
+        window.__mobTouchHooked = true;
+        document.addEventListener('touchstart', function () {}, { passive: true });
+      }
       ensureStyle();
       try { history.replaceState({ kq: 'list' }, ''); } catch (e) {}
       if (!window.__mobPopHooked) {

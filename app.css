@@ -43,11 +43,13 @@ input,textarea{font-family:inherit;font-size:inherit;color:inherit}
 .btn:disabled{opacity:.5}
 .btn{transition:background .15s,transform .1s,box-shadow .15s}
 .btn:hover{filter:brightness(.97)}
-.btn:active{transform:scale(.97);filter:brightness(.93)}
+.btn:active{transform:scale(.96);filter:brightness(.9)}
+.btn{touch-action:manipulation}
 .btn-primary:hover{background:var(--green-dark)}
 .send-btn{transition:background .15s,transform .1s}
 .send-btn:hover{background:var(--green-dark)}
-.send-btn:active{transform:scale(.96)}
+.send-btn:active{transform:scale(.94);filter:brightness(.9)}
+.send-btn{touch-action:manipulation}
 
 /* 列表行 */
 .row{border-bottom:1px solid var(--line-light)}

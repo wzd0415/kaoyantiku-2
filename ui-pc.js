@@ -24,7 +24,7 @@
     background:#F7F7F7;display:flex;align-items:center;gap:6px}
   .p-list-head .act{margin-left:auto;font-size:12px;font-weight:400;color:#07C160;padding:4px 6px}
   .p-list-head .act.gray{color:#666}
-  .p-list-body{flex:1 1 auto;min-height:0;overflow-y:auto}
+  .p-list-body{flex:1 1 auto;min-height:0;overflow-y:auto;contain:layout paint}
   .p-submit{flex:0 0 auto;display:flex;align-items:center;justify-content:center;height:46px;
     background:#07C160;color:#fff;font-size:15px;font-weight:600;cursor:pointer;
     border-bottom:1px solid #E5E5E5;transition:background .15s,transform .1s;user-select:none}
@@ -37,8 +37,10 @@
   .p-item.on{background:#F2FBF5}
   .p-item .t{flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .p-item .s{font-size:12px;color:#999}
-  .p-chev{display:inline-flex;align-items:center;justify-content:center;width:18px;color:#B2B2B2;transition:transform .18s}
+  .p-chev{display:inline-flex;align-items:center;justify-content:center;width:18px;color:#B2B2B2;
+    transform:rotate(0deg);transition:transform .28s cubic-bezier(.4,0,.2,1),color .2s ease}
   .p-chev.open{transform:rotate(180deg);color:#07C160}
+  .p-chaps{}
   .p-chap{display:flex;align-items:center;gap:10px;padding:10px 16px 10px 42px;border-bottom:1px solid #F5F5F5;
     font-size:13px;color:#444;cursor:pointer}
   .p-chap:hover{background:#F5F5F5}
@@ -116,7 +118,7 @@
     tab: 'quiz', quiz: [], idx: 0, results: [],
     recite: [], rIdx: 0, rShow: false,
     keyword: '', editing: null, statsSel: null, finished: false, answers: {},
-    startedAt: 0, expanded: null,
+    startedAt: 0, expanded: null, justOpened: null,
     filter: { subject: 'all', chapter: 'all', type: 'all', origOnly: false },
     busy: false
   };
@@ -198,6 +200,7 @@
       cbLabel.appendChild(document.createTextNode('只抽原题'));
       l3.appendChild(cbLabel);
       body.appendChild(l3);
+
     }, (foot) => {
       const ok = el('button', 'btn btn-primary', '完成');
       ok.onclick = () => { Settings.save(); closeModal(); render(); };
@@ -284,6 +287,26 @@
     }, 1000);
   }
 
+
+  function animateExpand(node) {
+    if (!node) return;
+    const h = node.scrollHeight;
+    node.style.height = '0px';
+    node.style.overflow = 'hidden';
+    node.style.transition = 'none';
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        node.style.transition = 'height .24s cubic-bezier(.25,.8,.3,1)';
+        node.style.height = h + 'px';
+      });
+    });
+    setTimeout(function () {
+      node.style.height = '';
+      node.style.overflow = '';
+      node.style.transition = '';
+    }, 300);
+  }
+
   function renderRail() {
     const rail = el('nav', 'p-rail');
     [['quiz', '答题'], ['recite', '背题'], ['bank', '题库'], ['stats', '统计']].forEach(([k, label]) => {
@@ -292,6 +315,7 @@
         if (k !== state.tab) {
           state.quiz = []; state.results = []; state.idx = 0; state.finished = false; state.answers = {};
           state.recite = []; state.rIdx = 0; state.rShow = false;
+          state.expanded = null;
         }
         state.tab = k;
         render();
@@ -399,8 +423,33 @@
 
         row.onclick = (e) => {
           if (e.target.closest('.p-chev')) {
-            state.expanded = open ? null : g.key;
-            render();
+            e.stopPropagation();
+            const chev = row.querySelector('.p-chev');
+            const has = row.nextElementSibling && row.nextElementSibling.classList.contains('p-chaps');
+
+            // 先关掉其它已展开的
+            body.querySelectorAll('.p-chaps').forEach(function (other) {
+              if (other !== row.nextElementSibling) {
+                const prevChev = other.previousElementSibling && other.previousElementSibling.querySelector('.p-chev');
+                if (prevChev) prevChev.classList.remove('open');
+                other.remove();
+              }
+            });
+
+            if (has) {
+              const box = row.nextElementSibling;
+              chev.classList.remove('open');
+              state.expanded = null;
+              tweenHeight(box, box.offsetHeight, 0, 240, function () { box.remove(); });
+            } else {
+              const nb = buildChapterBox(g);
+              row.after(nb);
+              chev.classList.add('open');
+              state.expanded = g.key;
+              // 先量真实高度；量不到（刚插入未布局）就直接显示，不做动画
+              const h = nb.scrollHeight || nb.offsetHeight || nb.getBoundingClientRect().height;
+              if (h > 0) tweenHeight(nb, 0, h, 280);
+            }
             return;
           }
           state.tab === 'quiz' ? startQuiz(ids) : startRecite(ids);
@@ -408,13 +457,17 @@
         body.appendChild(row);
 
         if (open) {
-          g.chapters.forEach((c) => {
+          const box = el('div', 'p-chaps');
+          g.chapters.forEach((c, ci) => {
             const n = Bank.pool([c.id], Settings.data).length;
             const cr = el('div', 'p-chap');
+            cr.style.animationDelay = (ci * 18) + 'ms';
             cr.innerHTML = '<span class="t">' + escapeHtml(c.name) + '</span><span class="n">' + n + ' 题</span>';
             cr.onclick = () => { state.tab === 'quiz' ? startQuiz([c.id]) : startRecite([c.id]); };
-            body.appendChild(cr);
+            box.appendChild(cr);
           });
+          body.appendChild(box);
+
         }
       });
 
@@ -535,9 +588,9 @@
         box.appendChild(list);
         const acts = el('div', 'p-actions');
         const again = el('button', 'btn btn-primary', '再来一轮');
-        again.onclick = () => { state.quiz = []; state.results = []; state.idx = 0; state.finished = false; state.answers = {}; state.startedAt = 0; render(); };
+        again.onclick = () => { state.quiz = []; state.results = []; state.idx = 0; state.finished = false; state.answers = {}; state.startedAt = 0; state.expanded = null; render(); };
         const back = el('button', 'btn', '返回科目');
-        back.onclick = () => { state.quiz = []; state.results = []; state.idx = 0; state.finished = false; state.answers = {}; state.startedAt = 0; render(); };
+        back.onclick = () => { state.quiz = []; state.results = []; state.idx = 0; state.finished = false; state.answers = {}; state.startedAt = 0; state.expanded = null; render(); };
         acts.appendChild(again); acts.appendChild(back);
         box.appendChild(acts);
         body.appendChild(box);
@@ -756,6 +809,50 @@
     return m;
   }
 
+
+  /* 轻量高度补间：只改 height，重绘被 contain 限制在列表内 */
+  function tweenHeight(node, from, to, dur, done) {
+    const start = performance.now();
+    node.style.overflow = 'hidden';
+    node.style.height = from + 'px';
+    function step(now) {
+      const t = Math.min(1, (now - start) / dur);
+      const e = 1 - Math.pow(1 - t, 3);          // ease-out cubic
+      node.style.height = (from + (to - from) * e) + 'px';
+      if (t < 1) requestAnimationFrame(step);
+      else { node.style.height = ''; node.style.overflow = ''; done && done(); }
+    }
+    requestAnimationFrame(step);
+  }
+
+  const chapCountCache = new Map();
+
+  function chapterCount(chapterId) {
+    const sig = chapterId + '|' + Settings.data.type + '|' + (Settings.data.origOnly ? 1 : 0);
+    if (chapCountCache.has(sig)) return chapCountCache.get(sig);
+    const n = Bank.pool([chapterId], Settings.data).length;
+    chapCountCache.set(sig, n);
+    return n;
+  }
+
+  function buildChapterBox(g) {
+    const box = el('div', 'p-chaps');
+    let html = '';
+    g.chapters.forEach((c) => {
+      html += '<div class="p-chap" data-cid="' + escapeHtml(c.id) + '">' +
+        '<span class="t">' + escapeHtml(c.name) + '</span>' +
+        '<span class="n">' + chapterCount(c.id) + ' 题</span></div>';
+    });
+    box.innerHTML = html;               // 一次性写入，避免逐节点插入
+    box.onclick = (ev) => {
+      const row = ev.target.closest('.p-chap');
+      if (!row) return;
+      const cid = row.getAttribute('data-cid');
+      state.tab === 'quiz' ? startQuiz([cid]) : startRecite([cid]);
+    };
+    return box;
+  }
+
   function startQuiz(ids) {
     const pool = Bank.pool(ids, Settings.data);
     if (!pool.length) { alert('该条件下暂无题目'); return; }
@@ -795,6 +892,7 @@
       }
     });
     state.finished = true;
+    state.expanded = null;      // 退出后收起科目
     render();
   }
 
