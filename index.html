@@ -56,9 +56,13 @@
   async function boot() {
     App.Bank.load();
     App.Stats.load();
-    await App.Bank.loadPack();
     await loadUI(isPC());
-    mount();
+    mount();                       // 先用本地已有的题库渲染，不等待网络
+
+    App.Bank.loadPack().then(function (changed) {
+      if (!changed) return;
+      loadUI(isPC()).then(mount);  // 题库包到了再重渲染一次
+    });
 
     var timer = null;
     window.addEventListener('resize', function () {

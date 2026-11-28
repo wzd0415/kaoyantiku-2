@@ -1,8 +1,8 @@
 /* 重写版 Service Worker：网络优先 + 只缓存成功响应 */
-const CACHE = 'kaoyan-rw-v3';
+const CACHE = 'kaoyan-rw-v4';
 const ASSETS = [
   'index.html', 'app.css', 'core.js', 'ui-pc.js', 'ui-mobile.js',
-  'manifest.json', 'bank-pack.json',
+  'manifest.json',
   'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'
 ];
 
@@ -32,6 +32,19 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;   // 外部（模型、CDN）不接管
+
+  // 大文件（题库包 / 图标）缓存优先，避免每次重下
+  const bigFile = /\/(bank-pack\.json|icon-.*\.png)$/.test(url.pathname);
+  if (bigFile) {
+    e.respondWith((async () => {
+      const hit = await caches.match(req);
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res && res.ok) { const c = await caches.open(CACHE); c.put(req, res.clone()); }
+      return res;
+    })());
+    return;
+  }
 
   e.respondWith((async () => {
     try {
