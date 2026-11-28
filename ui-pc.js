@@ -93,7 +93,15 @@
     const rail = el('nav', 'p-rail');
     [['quiz', '答题'], ['recite', '背题'], ['bank', '题库'], ['stats', '统计']].forEach(([k, label]) => {
       const b = el('button', state.tab === k ? 'on' : '', label);
-      b.onclick = () => { state.tab = k; render(); };
+      b.onclick = () => {
+        if (k !== state.tab) {
+          // 离开答题/背题即退出本轮，回到科目列表
+          state.quiz = []; state.results = []; state.idx = 0;
+          state.recite = []; state.rIdx = 0; state.rShow = false;
+        }
+        state.tab = k;
+        render();
+      };
       rail.appendChild(b);
     });
     const ver = el('div', '', App.VERSION || '');
@@ -121,7 +129,27 @@
 
     const body = el('div', 'p-list-body');
 
-    if (state.tab === 'quiz' || state.tab === 'recite') {
+    const activeList = state.tab === 'quiz' ? state.quiz : (state.tab === 'recite' ? state.recite : []);
+
+    if ((state.tab === 'quiz' || state.tab === 'recite') && activeList.length) {
+      // 答题/背题进行中：只显示本轮题目
+      activeList.forEach((q, i) => {
+        const cur = state.tab === 'quiz' ? state.idx : state.rIdx;
+        const row = el('div', 'p-item' + (i === cur ? ' on' : ''));
+        row.innerHTML = '<div class="t">' + (i + 1) + '. ' + escapeHtml(String(q.question || '').slice(0, 18)) + '</div>';
+        row.onclick = () => {
+          if (state.tab === 'quiz') { state.idx = i; render(); }
+          else { state.rIdx = i; state.rShow = false; render(); }
+        };
+        body.appendChild(row);
+      });
+      const back = el('div', 'p-item');
+      back.style.color = '#07C160';
+      back.style.justifyContent = 'center';
+      back.textContent = '← 返回科目';
+      back.onclick = () => { state.quiz = []; state.results = []; state.idx = 0; state.recite = []; state.rIdx = 0; state.rShow = false; render(); };
+      body.appendChild(back);
+    } else if (state.tab === 'quiz' || state.tab === 'recite') {
       Bank.groups().forEach((g) => {
         const ids = g.chapters.map((c) => c.id);
         const total = Bank.pool(ids, {}).length;
@@ -132,21 +160,6 @@
         body.appendChild(row);
       });
 
-      const arr = state.tab === 'quiz' ? state.quiz : state.recite;
-      const cur = state.tab === 'quiz' ? state.idx : state.rIdx;
-      if (arr.length) {
-        const sep = el('div', 'p-list-head', '本轮题目');
-        body.appendChild(sep);
-        arr.forEach((q, i) => {
-          const row = el('div', 'p-item' + (i === cur ? ' on' : ''));
-          row.innerHTML = '<div class="t">' + (i + 1) + '. ' + escapeHtml(String(q.question || '').slice(0, 18)) + '</div>';
-          row.onclick = () => {
-            if (state.tab === 'quiz') { state.idx = i; render(); }
-            else { state.rIdx = i; state.rShow = false; render(); }
-          };
-          body.appendChild(row);
-        });
-      }
     } else if (state.tab === 'bank') {
       const search = el('div', 'p-search');
       const inp = document.createElement('input');
