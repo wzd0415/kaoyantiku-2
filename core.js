@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION = 'v1.11.0 · 2026-11-28';
+  const VERSION = 'v1.11.2 · 2026-11-28';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
   const LS_SET = 'kaoyanQuizSettings_v1';
@@ -148,9 +148,13 @@
         }
         if (!pack || !Array.isArray(pack.questions)) return false;
         if (pack.vec) Semantic.usePackVectors(pack.vec, pack.sig);
-        if (!this.data.questions.length) {
+
+        // 只灌一次：灌过之后即使题库被删空，也不再回填
+        const seeded = localStorage.getItem('kq_bank_seeded');
+        if (!seeded && !this.data.questions.length) {
           this.data = { subjects: pack.subjects || [], questions: pack.questions };
           this.save();
+          localStorage.setItem('kq_bank_seeded', '1');
           return true;
         }
         return false;
@@ -650,17 +654,23 @@
     return { added, updated, skipped };
   }
 
-  async function forceUpdate() {
+  /**
+   * 刷新到最新版
+   * @param {boolean} deep true 时才清页面缓存；默认只注销 SW 后刷新
+   */
+  async function forceUpdate(deep) {
     try {
       const regs = await navigator.serviceWorker.getRegistrations();
       await Promise.all(regs.map((r) => r.unregister()));
     } catch (e) {}
-    try {
-      const keys = await caches.keys();
-      // 只清页面缓存，保留 transformers-cache（模型 23MB 不重下）
-      await Promise.all(keys.filter((k) => k.indexOf('kaoyan') === 0).map((k) => caches.delete(k)));
-    } catch (e) {}
-    location.reload(true);
+    if (deep === true) {
+      try {
+        const keys = await caches.keys();
+        // 只清页面缓存，保留 transformers-cache（模型 23MB 不重下）
+        await Promise.all(keys.filter((k) => k.indexOf('kaoyan') === 0).map((k) => caches.delete(k)));
+      } catch (e) {}
+    }
+    location.reload();
   }
 
   window.App = {

@@ -762,7 +762,7 @@
     wrap.appendChild(ms);
 
     const upd = el('button', 'btn m-btn-solo', '↻ 刷新到最新版');
-    upd.onclick = () => { if (confirm('清除页面缓存并刷新？模型缓存保留')) App.forceUpdate(); };
+    upd.onclick = () => { App.forceUpdate(); };
     wrap.appendChild(upd);
 
     const ver = el('div', 'm-sec', (App.VERSION || '') + ' · 共 ' + Bank.questions().length + ' 题');

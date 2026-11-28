@@ -307,7 +307,8 @@
     upd.style.color = '#07C160';
     upd.style.padding = '4px 0 8px';
     upd.title = '清除页面缓存并加载最新版（模型缓存保留）';
-    upd.onclick = function () { if (confirm('清除页面缓存并刷新到最新版？')) App.forceUpdate(); };
+    upd.onclick = function () { App.forceUpdate(); };
+    upd.oncontextmenu = function (e) { e.preventDefault(); if (confirm('深度重置：清除页面缓存并重新下载？')) App.forceUpdate(true); };
     rail.appendChild(upd);
     return rail;
   }
