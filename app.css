@@ -17,7 +17,13 @@
   --sp:16px;
 }
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{height:100%}
+/* 全局隐藏滚动条（仍可滚动） */
+*{scrollbar-width:none;-ms-overflow-style:none}
+*::-webkit-scrollbar{width:0;height:0;display:none}
+*::-webkit-scrollbar-track,*::-webkit-scrollbar-thumb{background:transparent}
+html,body{height:100%;overscroll-behavior-y:none}   /* 禁止下拉刷新/橡皮筋 */
+/* 滚动容器同样禁止链到浏览器 */
+*{overscroll-behavior-y:contain}
 body{
   font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;
   background:var(--bg);color:var(--ink);font-size:15px;line-height:1.6;
@@ -35,6 +41,13 @@ input,textarea{font-family:inherit;font-size:inherit;color:inherit}
 .btn-ghost{background:transparent;color:var(--ink-2)}
 .btn-sm{padding:6px 12px;font-size:13px}
 .btn:disabled{opacity:.5}
+.btn{transition:background .15s,transform .1s,box-shadow .15s}
+.btn:hover{filter:brightness(.97)}
+.btn:active{transform:scale(.97);filter:brightness(.93)}
+.btn-primary:hover{background:var(--green-dark)}
+.send-btn{transition:background .15s,transform .1s}
+.send-btn:hover{background:var(--green-dark)}
+.send-btn:active{transform:scale(.96)}
 
 /* 列表行 */
 .row{border-bottom:1px solid var(--line-light)}

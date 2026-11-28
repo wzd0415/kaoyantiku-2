@@ -38,7 +38,7 @@
     padding:8px 12px;background:#F7F7F7;border-top:.5px solid #E0E0E0}
   .m-composer textarea{flex:1}
   .m-item{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid #F2F2F2}
-  .m-item:active{background:#F7F7F7}
+  .m-item:active{background:#F2F2F2}
   .m-item .t{flex:1;min-width:0;font-size:16px}
   .m-item .s{font-size:13px;color:#999;margin-top:2px}
   .m-item .arr{color:#C7C7CC}
@@ -46,9 +46,10 @@
   .m-chev.open{transform:rotate(180deg);color:#07C160}
   .m-chap{display:flex;align-items:center;gap:10px;padding:13px 16px 13px 46px;border-bottom:1px solid #F5F5F5;
     font-size:15px;color:#333}
-  .m-chap:active{background:#F7F7F7}
+  .m-chap:active{background:#F2F2F2}
   .m-chap .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .m-chap .n{color:#B2B2B2;font-size:13px}
+
   .m-pad{padding:16px}
   .m-pad .qtext{margin:10px 0 14px}
   .m-score{display:flex;align-items:center;gap:10px;margin:4px 0 14px}
@@ -202,6 +203,12 @@
     rootEl.innerHTML = '';
     rootEl.appendChild(app);
     bindKeyboard(app);
+
+    // 答题页：自动聚焦（点击进入本身是用户手势，允许弹键盘）
+    if (state.screen === 'quiz' && !state.results[state.idx]) {
+      const ta = document.getElementById('mInput');
+      if (ta) { try { ta.focus({ preventScroll: true }); } catch (e) { ta.focus(); } }
+    }
   }
 
   function renderHead() {
@@ -211,12 +218,7 @@
     if (state.screen === 'quiz' || state.screen === 'recite') {
       const isQuiz = state.screen === 'quiz';
       const back = el('button', 'back', '‹');
-      back.onclick = () => {
-        if (isQuiz) { state.quiz = []; state.results = []; state.idx = 0; state.answers = {}; }
-        else { state.recite = []; state.rIdx = 0; state.rShow = false; }
-        state.screen = 'list';
-        render();
-      };
+      back.onclick = goBack;
       h.appendChild(back);
       h.appendChild(document.createTextNode(isQuiz ? '答题' : '背题'));
       const arr = isQuiz ? state.quiz : state.recite;
@@ -224,12 +226,12 @@
       h.appendChild(el('span', 'meta', (idx + 1) + ' / ' + arr.length));
     } else if (state.screen === 'editor') {
       const back = el('button', 'back', '‹');
-      back.onclick = () => { state.screen = 'list'; state.editing = null; render(); };
+      back.onclick = goBack;
       h.appendChild(back);
       h.appendChild(document.createTextNode(Bank.questions().some((x) => x.id === state.editing.id) ? '编辑题目' : '新增题目'));
     } else if (state.screen === 'data') {
       const back = el('button', 'back', '‹');
-      back.onclick = () => { state.screen = 'list'; render(); };
+      back.onclick = goBack;
       h.appendChild(back);
       h.appendChild(document.createTextNode('导入 / 导出'));
     } else {
@@ -241,10 +243,10 @@
       }
       if (state.tab === 'bank') {
         const d = el('button', 'act', '⇅');
-        d.onclick = () => { state.screen = 'data'; state.dataText = ''; render(); };
+        d.onclick = () => { state.screen = 'data'; state.dataText = ''; pushScreen('data'); render(); };
         h.appendChild(d);
         const add = el('button', 'act', '+ 新增');
-        add.onclick = () => { state.editing = newQuestion(); state.screen = 'editor'; render(); };
+        add.onclick = () => { state.editing = newQuestion(); state.screen = 'editor'; pushScreen('editor'); render(); };
         h.appendChild(add);
       }
     }
@@ -284,6 +286,7 @@
   function renderQuizList() {
     const wrap = el('div');
     renderGroupsInto(wrap, (ids) => startQuiz(ids));
+    appendQuickActions(wrap, (list) => startWithList(list));
 
     if (!Bank.questions().length) wrap.appendChild(el('div', 'placeholder', '题库还是空的\n请等待题库包下载完成，或到「题库」里新增'));
     return wrap;
@@ -295,6 +298,7 @@
     state.quiz = App.shuffle(pool).slice(0, Math.min(Settings.data.count, pool.length));
     state.idx = 0; state.results = [];
     state.screen = 'quiz';
+    pushScreen('quiz');
     render();
   }
 
@@ -426,7 +430,36 @@
   function renderReciteList() {
     const wrap = el('div');
     renderGroupsInto(wrap, (ids) => startReciteSession(ids));
+    appendQuickActions(wrap, (list) => startReciteWithList(list));
     return wrap;
+  }
+
+  function startWithList(list) {
+    if (!list.length) { alert('该条件下暂无题目'); return; }
+    state.quiz = list; state.idx = 0; state.results = []; state.answers = {};
+    state.screen = 'quiz'; pushScreen('quiz'); render();
+  }
+
+  function startReciteWithList(list) {
+    if (!list.length) { alert('该条件下暂无题目'); return; }
+    state.recite = list; state.rIdx = 0; state.rShow = false;
+    state.screen = 'recite'; pushScreen('recite'); render();
+  }
+
+  function appendQuickActions(wrap, onList) {
+    if (!Bank.questions().length) return;
+
+    const randRow = el('div', 'm-item');
+    randRow.innerHTML = '<span class="m-chev" style="visibility:hidden"></span>' +
+      '<div class="t">🎲 随机抽题<div class="s">按当前设置，不限科目</div></div><div class="arr">›</div>';
+    randRow.onclick = () => onList(App.pickRandom(Settings.data, Settings.data.count));
+    wrap.appendChild(randRow);
+
+    const examRow = el('div', 'm-item');
+    examRow.innerHTML = '<span class="m-chev" style="visibility:hidden"></span>' +
+      '<div class="t">📝 组卷 10+10+2<div class="s">10 名词解释 + 10 简答 + 2 论述</div></div><div class="arr">›</div>';
+    examRow.onclick = () => onList(App.buildExam());
+    wrap.appendChild(examRow);
   }
 
   function startReciteSession(ids) {
@@ -435,10 +468,11 @@
     state.recite = App.shuffle(pool).slice(0, Math.min(Settings.data.count, pool.length));
     state.rIdx = 0; state.rShow = false;
     state.screen = 'recite';
+    pushScreen('recite');
     render();
   }
 
-  function renderGroupsInto(wrap, onPick, chapterOnly) {
+  function renderGroupsInto(wrap, onPick) {
     Bank.groups().forEach((g) => {
       const ids = g.chapters.map((c) => c.id);
       const total = Bank.pool(ids, Settings.data).length;
@@ -524,7 +558,7 @@
       const ch = Bank.chapterName(q.chapterId);
       row.innerHTML = '<div class="t">' + escapeHtml(String(q.question || '').slice(0, 30)) +
         '<div class="s">' + escapeHtml(q.type || '') + (ch.name ? ' · ' + escapeHtml(ch.name) : '') + '</div></div><div class="arr">›</div>';
-      row.onclick = () => { state.editing = JSON.parse(JSON.stringify(q)); state.screen = 'editor'; render(); };
+      row.onclick = () => { state.editing = JSON.parse(JSON.stringify(q)); state.screen = 'editor'; pushScreen('editor'); render(); };
       wrap.appendChild(row);
     });
     if (!list.length) wrap.appendChild(el('div', 'placeholder', '没有符合条件的题目'));
@@ -815,9 +849,34 @@
     apply();
   }
 
+  function pushScreen(name) {
+    try { history.pushState({ kq: name }, ''); } catch (e) {}
+  }
+
+  function backToList() {
+    state.quiz = []; state.results = []; state.idx = 0; state.answers = {};
+    state.recite = []; state.rIdx = 0; state.rShow = false;
+    state.editing = null;
+    state.screen = 'list';
+    render();
+  }
+
+  function goBack() {
+    // 有压栈记录就走 history.back()，否则直接回列表
+    if (history.state && history.state.kq && history.state.kq !== 'list') history.back();
+    else backToList();
+  }
+
   window.MobileApp = {
     mount(root) {
       ensureStyle();
+      try { history.replaceState({ kq: 'list' }, ''); } catch (e) {}
+      if (!window.__mobPopHooked) {
+        window.__mobPopHooked = true;
+        window.addEventListener('popstate', function () {
+          if (state.screen !== 'list') backToList();
+        });
+      }
       if (!window.__mobVecPoll) {
         window.__mobVecPoll = setInterval(function () {
           if (!rootEl || state.tab !== 'bank' || state.screen !== 'list') return;

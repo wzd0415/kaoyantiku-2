@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION = 'v1.11.2 · 2026-11-28';
+  const VERSION = 'v1.13.6 · 2026-11-28';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
   const LS_SET = 'kaoyanQuizSettings_v1';
@@ -673,9 +673,31 @@
     location.reload();
   }
 
+  /* ---------- 抽题 / 组卷 ---------- */
+  function pickRandom(opt, count) {
+    const o = opt || {};
+    const pool = Bank.questions().filter((q) => {
+      if (o.origOnly && !q.isOriginal) return false;
+      if (o.type && o.type !== 'all' && q.type !== o.type) return false;
+      return true;
+    });
+    return shuffle(pool).slice(0, Math.min(count || 5, pool.length));
+  }
+
+  function buildExam() {
+    const spec = { '名词解释': 10, '简答题': 10, '论述题': 2 };
+    const out = [];
+    Object.keys(spec).forEach((type) => {
+      const pool = Bank.questions().filter((q) => q.type === type);
+      out.push.apply(out, shuffle(pool).slice(0, Math.min(spec[type], pool.length)));
+    });
+    return out;
+  }
+
   window.App = {
     VERSION, forceUpdate, Bank, Stats, Settings, Semantic,
     grade, gradeSync, splitPoints, plainText, escapeHtml, shuffle,
+    pickRandom, buildExam,
     buildDocText, buildDocFile, parseDocText, importQuestions,
     bigrams, literalCoverage
   };

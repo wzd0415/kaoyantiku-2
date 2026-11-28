@@ -10,15 +10,30 @@
   .p-rail{background:#F7F7F7;border-right:.5px solid #E5E5E5;display:flex;flex-direction:column;
     align-items:center;padding:12px 0;gap:4px}
   .p-rail button{width:48px;padding:10px 0;border-radius:6px;color:#7A7A7A;font-size:11px}
+  .p-rail button{transition:background .15s,color .15s}
+  .p-rail button:hover{background:#EFEFEF}
   .p-rail button.on{color:#07C160;background:#F2FBF5}
-  .p-list{border-right:.5px solid #E5E5E5;display:flex;flex-direction:column;min-height:0}
+  .p-rail .p-upd{width:52px;font-size:10px;color:#07C160;padding:6px 0;border-radius:6px;
+    transition:background .15s,transform .1s,opacity .15s;user-select:none}
+  .p-rail .p-upd:hover{background:#E9F8F0}
+  .p-rail .p-upd:active{transform:scale(.94);background:#DCF3E6}
+  .p-rail .p-upd.busy{color:#06AD56;opacity:.85;cursor:default}
+  .p-rail .p-upd:disabled{cursor:default}
+  .p-list{border-right:.5px solid #E5E5E5;display:flex;flex-direction:column;min-height:0;height:100%}
   .p-list-head{padding:10px 12px;border-bottom:.5px solid #E5E5E5;font-size:15px;font-weight:600;
     background:#F7F7F7;display:flex;align-items:center;gap:6px}
   .p-list-head .act{margin-left:auto;font-size:12px;font-weight:400;color:#07C160;padding:4px 6px}
   .p-list-head .act.gray{color:#666}
-  .p-list-body{flex:1;overflow-y:auto}
+  .p-list-body{flex:1 1 auto;min-height:0;overflow-y:auto}
+  .p-submit{flex:0 0 auto;display:flex;align-items:center;justify-content:center;height:46px;
+    background:#07C160;color:#fff;font-size:15px;font-weight:600;cursor:pointer;
+    border-bottom:1px solid #E5E5E5;transition:background .15s,transform .1s;user-select:none}
+  .p-submit:hover{background:#06AD56}
+  .p-submit:active{background:#059a4a;transform:scale(.995)}
+  .p-submit.busy{background:#9EDFB8;cursor:default}
+
   .p-item{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #F2F2F2;cursor:pointer}
-  .p-item:hover{background:#F9F9F9}
+  .p-item:hover{background:#F5F5F5}
   .p-item.on{background:#F2FBF5}
   .p-item .t{flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .p-item .s{font-size:12px;color:#999}
@@ -26,7 +41,7 @@
   .p-chev.open{transform:rotate(180deg);color:#07C160}
   .p-chap{display:flex;align-items:center;gap:10px;padding:10px 16px 10px 42px;border-bottom:1px solid #F5F5F5;
     font-size:13px;color:#444;cursor:pointer}
-  .p-chap:hover{background:#FAFAFA}
+  .p-chap:hover{background:#F5F5F5}
   .p-chap .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .p-chap .n{color:#B2B2B2;font-size:12px}
   .p-search{padding:8px 12px;border-bottom:.5px solid #E5E5E5}
@@ -302,13 +317,19 @@
     ver.style.padding = '0 4px 2px';
     rail.appendChild(ver);
 
-    const upd = el('button', '', '↻ 更新');
-    upd.style.fontSize = '10px';
-    upd.style.color = '#07C160';
-    upd.style.padding = '4px 0 8px';
-    upd.title = '清除页面缓存并加载最新版（模型缓存保留）';
-    upd.onclick = function () { App.forceUpdate(); };
-    upd.oncontextmenu = function (e) { e.preventDefault(); if (confirm('深度重置：清除页面缓存并重新下载？')) App.forceUpdate(true); };
+    const upd = el('button', 'p-upd', '↻ 更新');
+    upd.title = '刷新到最新版（右键：深度重置）';
+    upd.onclick = function () {
+      if (upd.disabled) return;
+      upd.disabled = true;
+      upd.textContent = '更新中…';
+      upd.classList.add('busy');
+      setTimeout(function () { App.forceUpdate(); }, 150);
+    };
+    upd.oncontextmenu = function (e) {
+      e.preventDefault();
+      if (confirm('深度重置：清除页面缓存并重新下载？')) App.forceUpdate(true);
+    };
     rail.appendChild(upd);
     return rail;
   }
@@ -361,14 +382,7 @@
         };
         body.appendChild(row);
       });
-      const submitAll = el('div', 'p-item');
-      submitAll.style.color = '#FFFFFF';
-      submitAll.style.background = '#07C160';
-      submitAll.style.justifyContent = 'center';
-      submitAll.style.fontWeight = '600';
-      submitAll.textContent = '提交本轮';
-      submitAll.onclick = () => finishQuiz();
-      body.appendChild(submitAll);
+
     } else if (state.tab === 'quiz' || state.tab === 'recite') {
       Bank.groups().forEach((g) => {
         const ids = g.chapters.map((c) => c.id);
@@ -403,6 +417,31 @@
           });
         }
       });
+
+      // 科目层级：抽题 / 组卷
+      const randRow = el('div', 'p-item');
+      randRow.innerHTML = '<span class="p-chev" style="visibility:hidden"></span>' +
+        '<div class="t">🎲 随机抽题<div class="s">按当前设置，不限科目</div></div>';
+      randRow.onclick = () => {
+        const list = App.pickRandom(Settings.data, Settings.data.count);
+        if (!list.length) { alert('该条件下暂无题目'); return; }
+        state.quiz = list; state.idx = 0; state.results = []; state.answers = {};
+        state.finished = false; state.startedAt = Date.now();
+        render();
+      };
+      body.appendChild(randRow);
+
+      const examRow = el('div', 'p-item');
+      examRow.innerHTML = '<span class="p-chev" style="visibility:hidden"></span>' +
+        '<div class="t">📝 组卷 10+10+2<div class="s">10 名词解释 + 10 简答 + 2 论述</div></div>';
+      examRow.onclick = () => {
+        const list = App.buildExam();
+        if (!list.length) { alert('题库里没有可组卷的题目'); return; }
+        state.quiz = list; state.idx = 0; state.results = []; state.answers = {};
+        state.finished = false; state.startedAt = Date.now();
+        render();
+      };
+      body.appendChild(examRow);
     } else if (state.tab === 'bank') {
       const search = el('div', 'p-search');
       const inp = document.createElement('input');
@@ -436,6 +475,14 @@
     }
 
     wrap.appendChild(body);
+
+    // 提交按钮：固定在列表底部（不遮挡题目列表）
+    if (state.tab === 'quiz' && activeList.length && !state.finished) {
+      const submitAll = el('div', 'p-submit', '提交本轮');
+      submitAll.onclick = () => finishQuiz();
+      wrap.appendChild(submitAll);
+    }
+
     return wrap;
   }
 
@@ -476,8 +523,12 @@
         arr.forEach((qq, i) => {
           const r = state.results[i];
           const row = el('div', 'p-result-row');
+          const missed = !state.answers[i];
           row.innerHTML = '<span class="t">' + (i + 1) + '. ' + escapeHtml(String(qq.question || '').slice(0, 24)) +
-            '</span><span class="s ' + (r && r.pass ? 'ok' : 'bad') + '">' + (r ? r.score : '-') + '</span>';
+            '</span>' +
+            (missed
+              ? '<span class="s" style="color:#BBB;font-weight:400">未作答</span>'
+              : '<span class="s ' + (r && r.pass ? 'ok' : 'bad') + '">' + (r ? r.score : 0) + '</span>');
           row.onclick = () => { state.idx = i; state.finished = false; render(); };
           list.appendChild(row);
         });
@@ -723,6 +774,8 @@
   }
 
   async function finishQuiz() {
+    const btn = document.querySelector('.p-submit');
+    if (btn) { btn.classList.add('busy'); btn.textContent = '提交中…'; }
     const ta = document.getElementById('pInput');
     const curVal = ta ? ta.value.trim() : '';
     if (curVal && !state.results[state.idx]) {
