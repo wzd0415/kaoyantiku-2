@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#F7F7F7">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+<title>考研答题</title>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="core.js"></script>
+<script>
+(function () {
+  'use strict';
+  var mounted = null;
+
+  function isPC() { return window.innerWidth >= 768; }
+
+  function loadUI(pc) {
+    return new Promise(function (resolve) {
+      var s = document.createElement('script');
+      s.src = pc ? 'ui-pc.js' : 'ui-mobile.js';
+      s.onload = resolve;
+      s.onerror = resolve;
+      document.body.appendChild(s);
+    });
+  }
+
+  function mount() {
+    var pc = isPC();
+    var root = document.getElementById('root');
+    root.innerHTML = '';
+    var ui = pc ? window.PCApp : window.MobileApp;
+    if (ui && typeof ui.mount === 'function') {
+      ui.mount(root);
+      mounted = pc ? 'pc' : 'mobile';
+    }
+  }
+
+  async function boot() {
+    App.Bank.load();
+    App.Stats.load();
+    await App.Bank.loadPack();
+    await loadUI(isPC());
+    mount();
+
+    var timer = null;
+    window.addEventListener('resize', function () {
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        var pc = isPC();
+        if ((pc ? 'pc' : 'mobile') === mounted) return;
+        loadUI(pc).then(mount);
+      }, 180);
+    });
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    }
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>

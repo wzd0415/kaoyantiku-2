@@ -1,0 +1,70 @@
+/* ============================================================
+   app.css —— 共享设计令牌与组件（PC / 手机共用）
+   布局规则分别写在 ui-pc.js / ui-mobile.js 里
+   ============================================================ */
+:root{
+  --green:#07C160;
+  --green-dark:#06AD56;
+  --bg:#F7F7F7;
+  --white:#FFFFFF;
+  --line:#E5E5E5;
+  --line-light:#F2F2F2;
+  --ink:#191919;
+  --ink-2:#666666;
+  --ink-3:#999999;
+  --danger:#FA5151;
+  --r:6px;
+  --sp:16px;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;
+  background:var(--bg);color:var(--ink);font-size:15px;line-height:1.6;
+  -webkit-text-size-adjust:100%;
+}
+button{font-family:inherit;font-size:inherit;cursor:pointer;border:0;background:none;color:inherit}
+input,textarea{font-family:inherit;font-size:inherit;color:inherit}
+
+/* 通用按钮 */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  padding:9px 16px;border-radius:var(--r);font-size:14px;font-weight:500;
+  background:var(--bg);color:var(--ink)}
+.btn-primary{background:var(--green);color:#fff}
+.btn-primary:active{background:var(--green-dark)}
+.btn-ghost{background:transparent;color:var(--ink-2)}
+.btn-sm{padding:6px 12px;font-size:13px}
+.btn:disabled{opacity:.5}
+
+/* 列表行 */
+.row{border-bottom:1px solid var(--line-light)}
+.row:last-child{border-bottom:0}
+.empty{padding:40px 16px;text-align:center;color:var(--ink-3);font-size:14px}
+
+/* 输入条 */
+.composer textarea{
+  width:100%;min-height:38px;max-height:120px;padding:9px 10px;
+  border:0;border-radius:4px;background:#fff;font-size:15px;line-height:1.4;resize:none;
+  box-shadow:0 0 0 .5px var(--line) inset;
+}
+.composer textarea:focus{outline:none;box-shadow:0 0 0 1px var(--green) inset}
+.send-btn{flex:0 0 auto;height:38px;padding:0 16px;border-radius:4px;
+  background:var(--green);color:#fff;font-size:15px;font-weight:500}
+.send-btn:disabled{background:#9EDFB8}
+
+/* 会话标题 */
+.sess-head{display:flex;align-items:center;gap:8px;
+  background:var(--bg);border-bottom:.5px solid var(--line);
+  padding:12px var(--sp);font-size:16px;font-weight:600}
+.sess-head .back{margin-right:4px;color:var(--ink-2);font-size:18px;padding:0 4px}
+.sess-head .grow{flex:1}
+
+/* 题目区 */
+.qtext{font-size:17px;font-weight:600;line-height:1.6;word-break:break-word;overflow-wrap:anywhere}
+.qmeta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--ink-3)}
+.badge{font-size:12px;padding:2px 8px;border-radius:4px;background:var(--bg);color:var(--ink-2)}
+.badge.green{background:#F2FBF5;color:var(--green)}
+
+/* 标答区 */
+.std-box{background:var(--bg);border-radius:var(--r);padding:12px 14px;
+  font-size:15px;line-height:1.75;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere}
