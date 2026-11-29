@@ -279,6 +279,7 @@
           : st === 'failed' ? '加载失败' : '未启用';
         rDot.style.background = st === 'ready' ? '#07C160' : (st === 'failed' ? '#FA5151' : '#D0D0D0');
       };
+      if (s.reranker === true && App.Semantic.rerankStatus === 'idle') App.Semantic.initReranker();
       paintR();
       App.Semantic.onRerank(paintR);
       rCb.onchange = () => {
@@ -305,6 +306,28 @@
   }
 
   /* ---------------- 渲染 ---------------- */
+
+  /** 关掉浏览器的自动填充/密码建议/下一步键 */
+  function hardenInputs(root) {
+    if (!root) return;
+    root.querySelectorAll('input,textarea').forEach(function (n) {
+      n.setAttribute('autocomplete', 'off');
+      n.setAttribute('autocorrect', 'off');
+      n.setAttribute('autocapitalize', 'off');
+      n.setAttribute('spellcheck', 'false');
+      n.setAttribute('data-form-type', 'other');
+      n.setAttribute('data-lpignore', 'true');
+      n.setAttribute('data-1p-ignore', 'true');
+      n.setAttribute('data-bwignore', 'true');
+      if (n.tagName === 'TEXTAREA') {
+        if (!n.getAttribute('enterkeyhint')) n.setAttribute('enterkeyhint', 'enter');
+      } else if (n.type === 'text' || n.type === 'search') {
+        n.setAttribute('inputmode', 'search');
+        if (!n.getAttribute('enterkeyhint')) n.setAttribute('enterkeyhint', 'search');
+      }
+    });
+  }
+
   function render() {
     const app = el('div', 'm-app' + (state.screen === 'quiz' ? ' in-session' : ''));
     app.appendChild(renderHead());
@@ -325,6 +348,7 @@
     bindKeyboard(app);
     bindPressFx();
     startTickerM();
+    hardenInputs(app);
 
     // 答题页：自动聚焦（点击进入本身是用户手势，允许弹键盘）
     if (state.screen === 'quiz' && !state.results[state.idx]) {
@@ -806,7 +830,7 @@
     const wrap = el('div');
     const search = el('div', 'm-search');
     const inp = document.createElement('input');
-    inp.type = 'text'; inp.placeholder = '搜索题目或答案…'; inp.value = state.keyword;
+    inp.type = 'search'; inp.name = 'kq-search'; inp.placeholder = '搜索题目或答案…'; inp.value = state.keyword;
     inp.oninput = () => { const v = inp.value; state.keyword = v; render(); const t = document.querySelector('.m-search input'); if (t) { t.focus(); t.setSelectionRange(v.length, v.length); } };
     search.appendChild(inp);
     wrap.appendChild(search);

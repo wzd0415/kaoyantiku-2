@@ -283,6 +283,7 @@
           : st === 'failed' ? '加载失败' : '未启用';
         rDot.style.background = st === 'ready' ? '#07C160' : (st === 'failed' ? '#FA5151' : '#D0D0D0');
       };
+      if (s.reranker === true && App.Semantic.rerankStatus === 'idle') App.Semantic.initReranker();
       paintR();
       App.Semantic.onRerank(paintR);
       rCb.onchange = () => {
@@ -386,6 +387,28 @@
   }
 
   /* ---------------- 渲染 ---------------- */
+
+  /** 关掉浏览器的自动填充/密码建议/下一步键 */
+  function hardenInputs(root) {
+    if (!root) return;
+    root.querySelectorAll('input,textarea').forEach(function (n) {
+      n.setAttribute('autocomplete', 'off');
+      n.setAttribute('autocorrect', 'off');
+      n.setAttribute('autocapitalize', 'off');
+      n.setAttribute('spellcheck', 'false');
+      n.setAttribute('data-form-type', 'other');
+      n.setAttribute('data-lpignore', 'true');
+      n.setAttribute('data-1p-ignore', 'true');
+      n.setAttribute('data-bwignore', 'true');
+      if (n.tagName === 'TEXTAREA') {
+        if (!n.getAttribute('enterkeyhint')) n.setAttribute('enterkeyhint', 'enter');
+      } else if (n.type === 'text' || n.type === 'search') {
+        n.setAttribute('inputmode', 'search');
+        if (!n.getAttribute('enterkeyhint')) n.setAttribute('enterkeyhint', 'search');
+      }
+    });
+  }
+
   function render() {
     const app = el('div', 'p-app');
     app.appendChild(renderRail());
@@ -415,6 +438,7 @@
     startTicker();
     bindPressFxPC();
     bindSpaceNext();
+    hardenInputs(app);
 
     const ta = document.getElementById('pInput');
     if (ta && state.tab === 'quiz' && state.quiz.length && !state.results[state.idx]) setTimeout(() => ta.focus(), 30);
@@ -691,8 +715,17 @@
     } else if (state.tab === 'bank') {
       const search = el('div', 'p-search');
       const inp = document.createElement('input');
-      inp.type = 'text'; inp.placeholder = '搜索题目 / 答案…'; inp.value = state.keyword;
-      inp.oninput = () => { state.keyword = inp.value; render(); };
+      inp.type = 'search'; inp.name = 'kq-search'; inp.placeholder = '搜索题目 / 答案…'; inp.value = state.keyword;
+      inp.oninput = () => {
+        state.keyword = inp.value;
+        render();
+        // 重绘后保持输入焦点与光标位置，避免打一个字就退出输入
+        const ni = document.querySelector('.p-search input');
+        if (ni) {
+          ni.focus();
+          try { ni.setSelectionRange(ni.value.length, ni.value.length); } catch (e) {}
+        }
+      };
       search.appendChild(inp);
       body.appendChild(search);
       body.appendChild(buildFilterRow('pc'));

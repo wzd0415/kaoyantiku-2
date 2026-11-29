@@ -150,8 +150,10 @@
         }
       });
       App.Semantic.init();
-      // 重排模型只在电脑上开机自动加载；手机上按需加载，避免启动卡顿
-      if (App.Settings.data.reranker && isPC()) setTimeout(function () { App.Semantic.initReranker(); }, 2000);
+      // 勾了「增强判分」就自动加载：电脑 2 秒后，手机 10 秒后（避免启动卡顿）
+      if (App.Settings.data.reranker) {
+        setTimeout(function () { App.Semantic.initReranker(); }, isPC() ? 2000 : 10000);
+      }
     }, 1200);
 
     var timer = null;
