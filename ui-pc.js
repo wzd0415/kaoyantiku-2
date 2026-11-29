@@ -583,7 +583,7 @@
       num.style.fontVariantNumeric = 'tabular-nums';
       head.appendChild(num);
     }
-    if ((state.tab === 'quiz' || state.tab === 'recite') && !inSession) {
+    if (state.tab === 'quiz' && !inSession) {
       const setBtn = el('button', 'act', '⚙ 设置');
       setBtn.onclick = openSettings;
       head.appendChild(setBtn);
@@ -666,7 +666,20 @@
           }
           return;
         }
-          state.tab === 'quiz' ? startQuiz(ids) : startRecite(ids);
+          if (state.tab === 'recite') {
+            const nxt = row.nextElementSibling;
+            if (nxt && nxt.classList.contains('p-chaps')) {
+              nxt.remove();
+              const cv = row.querySelector('.p-chev');
+              if (cv) cv.classList.remove('open');
+              state.expanded = null;
+            } else {
+              state.expanded = g.key;
+              render();
+            }
+            return;
+          }
+          startQuiz(ids);
         };
         body.appendChild(row);
 
@@ -685,34 +698,32 @@
         }
       });
 
-      // 科目层级：抽题 / 组卷
-      const randRow = el('div', 'p-item');
-      randRow.innerHTML = '<span class="p-chev" style="visibility:hidden"></span>' +
-        '<div class="t">🎲 随机抽题<div class="s">按当前设置，不限科目</div></div>';
-      randRow.onclick = () => {
-        const list = App.pickRandom(Settings.data, Settings.data.count);
-        if (!list.length) { alert('该条件下暂无题目'); return; }
-        if (state.tab === 'recite') {
-          state.recite = list; state.rIdx = 0; state.rShow = false;
-        } else {
+      // 科目层级：抽题 / 组卷（仅答题页）
+      if (state.tab === 'quiz') {
+        const randRow = el('div', 'p-item');
+        randRow.innerHTML = '<span class="p-chev" style="visibility:hidden"></span>' +
+          '<div class="t">🎲 随机抽题<div class="s">按当前设置，不限科目</div></div>';
+        randRow.onclick = () => {
+          const list = App.pickRandom(Settings.data, Settings.data.count);
+          if (!list.length) { alert('该条件下暂无题目'); return; }
           state.quiz = list; state.idx = 0; state.results = []; state.answers = {};
           state.finished = false; state.startedAt = Date.now(); state.elapsed = 0;
-        }
-        render();
-      };
-      body.appendChild(randRow);
+          render();
+        };
+        body.appendChild(randRow);
 
-      const examRow = el('div', 'p-item');
-      examRow.innerHTML = '<span class="p-chev" style="visibility:hidden"></span>' +
-        '<div class="t">📝 组卷 10+10+2<div class="s">10 名词解释 + 10 简答 + 2 论述</div></div>';
-      examRow.onclick = () => {
-        const list = App.buildExam();
-        if (!list.length) { alert('题库里没有可组卷的题目'); return; }
-        state.quiz = list; state.idx = 0; state.results = []; state.answers = {};
-        state.finished = false; state.startedAt = Date.now();
-        render();
-      };
-      body.appendChild(examRow);
+        const examRow = el('div', 'p-item');
+        examRow.innerHTML = '<span class="p-chev" style="visibility:hidden"></span>' +
+          '<div class="t">📝 组卷 10+10+2<div class="s">10 名词解释 + 10 简答 + 2 论述</div></div>';
+        examRow.onclick = () => {
+          const list = App.buildExam();
+          if (!list.length) { alert('题库里没有可组卷的题目'); return; }
+          state.quiz = list; state.idx = 0; state.results = []; state.answers = {};
+          state.finished = false; state.startedAt = Date.now(); state.elapsed = 0;
+          render();
+        };
+        body.appendChild(examRow);
+      }
     } else if (state.tab === 'bank') {
       const search = el('div', 'p-search');
       const inp = document.createElement('input');
@@ -1203,9 +1214,9 @@
   }
 
   function startRecite(ids) {
-    const pool = Bank.pool(ids, Settings.data);
-    if (!pool.length) { alert('该条件下暂无题目'); return; }
-    state.recite = App.pickFresh(pool, Math.min(Settings.data.count, pool.length));
+    const pool = Bank.pool(ids, {});            // 背题不看题型/原题设置
+    if (!pool.length) { alert('该科目下暂无题目'); return; }
+    state.recite = pool.slice();                // 全部题目，原顺序
     state.rIdx = 0; state.rShow = false;
     render();
   }

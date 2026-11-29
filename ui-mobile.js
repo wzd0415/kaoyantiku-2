@@ -391,7 +391,7 @@
       h.appendChild(document.createTextNode('导入 / 导出'));
     } else {
       h.appendChild(document.createTextNode(titles[state.tab] || '答题'));
-      if (state.tab === 'quiz' || state.tab === 'recite') {
+      if (state.tab === 'quiz') {
         const b = el('button', 'act', '⚙ 设置');
         b.onclick = openSettings;
         h.appendChild(b);
@@ -624,8 +624,7 @@
   /* ---------- 背题 ---------- */
   function renderReciteList() {
     const wrap = el('div');
-    renderGroupsInto(wrap, (ids) => startReciteSession(ids));
-    appendQuickActions(wrap, (list) => startReciteWithList(list));
+    renderGroupsInto(wrap, (ids) => startReciteSession(ids), false);
     return wrap;
   }
 
@@ -683,13 +682,6 @@
     state.screen = 'quiz'; pushScreen('quiz'); render();
   }
 
-  function startReciteWithList(list) {
-    if (!list.length) { alert('该条件下暂无题目'); return; }
-    state.expanded = null;
-    state.recite = list; state.rIdx = 0; state.rShow = false;
-    state.screen = 'recite'; pushScreen('recite'); render();
-  }
-
   function appendQuickActions(wrap, onList) {
     if (!Bank.questions().length) return;
 
@@ -708,9 +700,9 @@
 
   function startReciteSession(ids) {
     state.expanded = null;
-    const pool = Bank.pool(ids, Settings.data);
-    if (!pool.length) { alert('该条件下暂无题目'); return; }
-    state.recite = App.pickFresh(pool, Math.min(Settings.data.count, pool.length));
+    const pool = Bank.pool(ids, {});
+    if (!pool.length) { alert('该科目下暂无题目'); return; }
+    state.recite = pool.slice();
     state.rIdx = 0; state.rShow = false;
     state.screen = 'recite';
     pushScreen('recite');
@@ -737,7 +729,7 @@
     }, 300);
   }
 
-  function renderGroupsInto(wrap, onPick) {
+  function renderGroupsInto(wrap, onPick, subjectStarts) {
     Bank.groups().forEach((g) => {
       const ids = g.chapters.map((c) => c.id);
       const total = Bank.pool(ids, Settings.data).length;
@@ -774,6 +766,16 @@
             if (h > 0) tweenHeight(nb, 0, h, 280);
           } else {
             state.expanded = null;
+          }
+          return;
+        }
+        if (subjectStarts === false) {
+          // 背题：科目只展开
+          const nxt = row.nextElementSibling;
+          if (nxt && nxt.classList.contains('m-chaps')) {
+            nxt.remove(); chev.classList.remove('open'); state.expanded = null;
+          } else {
+            state.expanded = g.key; render();
           }
           return;
         }
