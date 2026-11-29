@@ -68,6 +68,19 @@
       '脚本未加载：' + (pc ? 'ui-pc.js' : 'ui-mobile.js') + '<br>请强制刷新（Ctrl+F5）。</div>';
   }
 
+  window.onerror = function (msg, src, line, col) {
+    try {
+      var root = document.getElementById('root');
+      if (root) {
+        root.innerHTML = '<div style="padding:40px 24px;font:14px/1.9 system-ui,sans-serif;color:#333">' +
+          '<b>界面加载出错</b><br>' + String(msg) + '<br><span style="color:#999">' +
+          String(src || '').split('/').pop() + ':' + line + ':' + col + '</span>' +
+          '<br><br>请按 <b>Ctrl + F5</b> 强制刷新。</div>';
+      }
+    } catch (e) {}
+    return false;
+  };
+
   async function boot() {
     var mask = document.getElementById('bootMask');
     var pctEl = document.getElementById('bootPct');
@@ -95,10 +108,10 @@
     }
     function hide(delay) { setTimeout(function () { mask.style.display = 'none'; }, delay || 300); }
 
-    App.Bank.load();
-    App.Stats.load();
-    App.Settings.load();
-    App.Log.load();
+    try { App.Bank.load(); } catch (e) {}
+    try { App.Stats.load(); } catch (e) {}
+    try { App.Settings.load(); } catch (e) {}
+    if (App.Log && App.Log.load) { try { App.Log.load(); } catch (e) {} }
     needBank = !App.Bank.questions().length;
 
     await loadUI(isPC());
