@@ -294,39 +294,6 @@
       rLine.appendChild(rDot);
       rLine.appendChild(rState);
       rRow.appendChild(rLine);
-      const fillBtn = el('button', 'btn m-btn-solo', '⟳ 补齐向量');
-      fillBtn.onclick = () => {
-        if (App.Semantic.status !== 'ready') { alert('判分模型还没就绪，等 10 秒再试'); return; }
-        const p0 = App.Semantic.progress();
-        fillBtn.disabled = true;
-        fillBtn.textContent = '补齐中 ' + p0.cached + '/' + p0.total;
-        App.Semantic.precomputeMissing(function () {
-          const p = App.Semantic.progress();
-          fillBtn.textContent = '补齐 ' + p.cached + '/' + p.total;
-        }).then(() => {
-          const p = App.Semantic.progress();
-          fillBtn.disabled = false;
-          fillBtn.textContent = '⟳ 补齐向量';
-          alert('补齐完成：' + p.cached + ' / ' + p.total + '（' + p.pct + '%）');
-        });
-      };
-      rRow.appendChild(fillBtn);
-
-      const vecBtn = el('button', 'btn m-btn-solo', '⤓ 导出向量包');
-      vecBtn.onclick = async () => {
-        vecBtn.disabled = true; vecBtn.textContent = '导出中…';
-        const data = await App.exportVectors();
-        vecBtn.disabled = false; vecBtn.textContent = '⤓ 导出向量包';
-        if (!data.total) { alert('题库为空'); return; }
-        const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = 'vec_' + Stats.todayKey() + '.json';
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 3000);
-        alert('已导出 ' + Object.keys(data.vec).length + ' 条向量（缺 ' + data.missing + ' 条）');
-      };
-      rRow.appendChild(vecBtn);
 
       const rHint = el('div', 'm-hint2', '更准，首次需下 266MB；手机上明显变慢。');
       rRow.appendChild(rHint);
