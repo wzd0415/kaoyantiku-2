@@ -98,6 +98,7 @@
     App.Bank.load();
     App.Stats.load();
     App.Settings.load();
+    App.Log.load();
     needBank = !App.Bank.questions().length;
 
     await loadUI(isPC());
@@ -135,6 +136,7 @@
         }
       });
       App.Semantic.init();
+      if (App.Settings.data.reranker) setTimeout(function () { App.Semantic.initReranker(); }, 2000);
     }, 1200);
 
     var timer = null;

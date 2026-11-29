@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION = 'v1.15.6 · 2026-11-29';
+  const VERSION = 'v1.18.1 · 2026-11-29';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
   const LS_SET = 'kaoyanQuizSettings_v1';
@@ -88,7 +88,7 @@
 
   /* ---------- 设置 ---------- */
   const Settings = {
-    data: { count: 5, type: 'all', origOnly: false, anim: false },
+    data: { count: 5, type: 'all', origOnly: false, reranker: false },
     load() {
       try {
         const raw = localStorage.getItem(LS_SET);
@@ -102,6 +102,8 @@
   };
 
   /* ---------- 题库 ---------- */
+  function invalidateKeyPoints() { try { KeyPoints.idf = null; } catch (e) {} }
+
   const Bank = {
     data: { subjects: [], questions: [] },
 
@@ -199,12 +201,14 @@
     },
 
     upsert(q) {
+      invalidateKeyPoints();
       const idx = this.data.questions.findIndex((x) => x.id === q.id);
       if (idx >= 0) this.data.questions[idx] = q; else this.data.questions.push(q);
       this.save();
     },
 
     remove(id) {
+      invalidateKeyPoints();
       this.data.questions = this.data.questions.filter((q) => q.id !== id);
       this.save();
     }
@@ -281,7 +285,7 @@
     return parts.length ? parts : [t];
   }
 
-  function gradeLiteral(answer, reference) {
+  function gradeLiteral(answer, reference, type) {
     const points = splitPoints(reference);
     const flat = plainText(answer);
     let hit = 0;
@@ -289,8 +293,15 @@
     const hitRate = points.length ? hit / points.length : 0;
     const lit = literalCoverage(answer, reference);
 
-    let score = 100 * (0.72 * hitRate + 0.28 * lit);
-    // 兜底：一个要点都没命中，且字面覆盖很低 → 封顶 30
+    if (!KeyPoints.idf) KeyPoints.prepare();
+    const keyCov = KeyPoints.coverageOf(points, answer);
+    const isTerm = type === '名词解释';
+    let score = isTerm
+      ? 100 * (0.50 * hitRate + 0.30 * lit + 0.20 * keyCov)
+      : 100 * (0.62 * hitRate + 0.22 * lit + 0.16 * keyCov);
+    // 与语义判分保持同一套底线
+    if (keyCov < 0.08) score = Math.min(score, 40);
+    if (lit < 0.10) score = Math.min(score, 50);
     if (hit === 0 && lit < 0.25) score = Math.min(score, 30);
     score = Math.round(Math.max(0, Math.min(100, score)));
     return { score, pass: score >= 50, hitRate, literal: lit, engine: 'literal' };
@@ -320,12 +331,15 @@
       if (this.status === 'idle') this.init();
     },
 
+    mod: null,
+
     async init() {
       if (this.status === 'loading' || this.status === 'ready') return;
       await VecDB.open();
       this.setStatus('loading');
       try {
         const mod = await import(this.CDN);
+        this.mod = mod;
         mod.env.allowLocalModels = false;
         mod.env.remoteHost = this.MIRROR;
         const files = new Map();
@@ -460,66 +474,135 @@
       return dot;
     },
 
+    /* ---------- 重排模型（交叉编码器，+266MB） ---------- */
+    RERANK_MODEL: 'Xenova/bge-reranker-base',
+    rerankTok: null,
+    rerankModel: null,
+    rerankStatus: 'idle',        // idle | loading | ready | failed
+    rerankListeners: [],
+    onRerank(fn) { this.rerankListeners.push(fn); },
+    notifyRerank(s) { this.rerankStatus = s; this.rerankListeners.forEach((f) => { try { f(s); } catch (e) {} }); },
+
+    async initReranker() {
+      if (this.rerankStatus === 'loading' || this.rerankStatus === 'ready') return;
+      this.notifyRerank('loading');
+      try {
+        if (!this.mod) {
+          this.mod = await import(this.CDN);
+        }
+        const { AutoTokenizer, AutoModelForSequenceClassification } = this.mod;
+        const files = new Map();
+        const onProg = (d) => {
+          try {
+            if (d && d.status === 'progress' && d.file) {
+              files.set(d.file, { loaded: d.loaded || 0, total: d.total || 0 });
+              let l = 0, t = 0;
+              files.forEach((v) => { l += v.loaded; t += v.total; });
+              this.notifyRerank('loading:' + (t ? Math.min(99, Math.round(l / t * 100)) : 0));
+            }
+          } catch (e) {}
+        };
+        this.rerankTok = await AutoTokenizer.from_pretrained(this.RERANK_MODEL);
+        this.rerankModel = await AutoModelForSequenceClassification.from_pretrained(this.RERANK_MODEL, { dtype: 'q8', progress_callback: onProg });
+        this.notifyRerank('ready');
+      } catch (e) {
+        this.notifyRerank('failed');
+      }
+    },
+
+    async rerankScore(answer, point) {
+      if (this.rerankStatus !== 'ready') return null;
+      try {
+        const inputs = this.rerankTok([answer], [point], { padding: true, truncation: true, max_length: 512 });
+        const out = await this.rerankModel(inputs);
+        const logit = out.logits.data[0];
+        return 1 / (1 + Math.exp(-logit));      // sigmoid → 0~1
+      } catch (e) { return null; }
+    },
+
     // 余弦校准：0.45 以下视作无关，0.82 以上视作同义
     calib(cos) {
       const v = (cos - 0.50) / (0.86 - 0.50);   // 更严：0.50 以下记 0
       return Math.max(0, Math.min(1, v));
     },
 
-    async grade(answer, reference) {
+    async grade(answer, reference, type) {
       const points = splitPoints(reference);
-      const ansVec = await this.embed(answer);
       const flat = plainText(answer).toLowerCase();
+      const isTerm = type === '名词解释';
 
+      // 关键词关卡（IDF 加权要点覆盖）
+      if (!KeyPoints.idf) KeyPoints.prepare();
+      const keyCov = KeyPoints.coverageOf(points, answer);
+
+      // ① 有重排模型：逐要点成对打分（最准）
+      if (this.rerankStatus === 'ready') {
+        const scores = [];
+        for (const p of points) {
+          const s = await this.rerankScore(answer, p);
+          scores.push(s == null ? 0 : s);
+        }
+        const rMean = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : 0;
+        const rHit = scores.length ? scores.filter((s) => s >= 0.5).length / scores.length : 0;
+
+        const lenAns = plainText(answer).length || 1;
+        const lenRef = plainText(reference).length || 1;
+        const lenFactor = Math.min(1, 0.55 + 0.45 * Math.sqrt(lenAns / lenRef));
+
+        let score = 100 * (0.55 * rMean + 0.30 * rHit + 0.15 * keyCov) * lenFactor;
+        if (keyCov < 0.08) score = Math.min(score, 40);       // 关键词几乎没覆盖 → 不及格
+        if (rMean < 0.25) score = Math.min(score, 30);
+        score = Math.round(Math.max(0, Math.min(100, score)));
+        return { score, pass: score >= 50, hitRate: rHit, literal: keyCov, semantic: rMean, engine: 'rerank' };
+      }
+
+      // ② 无重排：向量 + 关键词
+      const ansVec = await this.embed(answer);
       let hit = 0;
       let calibSum = 0;
       const HIT_COS = 0.74;
-
-      for (const p of points) {
-        const litHit = flat.includes(plainText(p).slice(0, 12).toLowerCase());
+      for (const pt of points) {
+        const litHit = flat.includes(plainText(pt).slice(0, 12).toLowerCase());
         let cos = 0;
         try {
-          const pv = await this.embed(p);
+          const pv = await this.embed(pt);
           cos = this.cosine(ansVec, pv);
         } catch (e) { cos = 0; }
         calibSum += this.calib(cos);
         if (litHit || cos >= HIT_COS) hit += 1;
       }
-
       const hitRate = points.length ? hit / points.length : 0;
       const calibMean = points.length ? calibSum / points.length : 0;
       const lit = literalCoverage(answer, reference);
 
-      // 长度惩罚：答案明显比参考答案短，按比例打折（用平方根软化）
       const lenAns = plainText(answer).length || 1;
       const lenRef = plainText(reference).length || 1;
       const lenFactor = Math.min(1, 0.5 + 0.5 * Math.sqrt(lenAns / lenRef));
 
-      let base = 0.72 * calibMean + 0.28 * hitRate;
+      const base = isTerm
+        ? 0.42 * hitRate + 0.23 * calibMean + 0.20 * lit + 0.15 * keyCov
+        : 0.50 * hitRate + 0.22 * calibMean + 0.13 * lit + 0.15 * keyCov;
       let score = 100 * base * lenFactor;
 
-      // 命中太少 → 封顶
-      if (hitRate < 0.4) score = Math.min(score, 55);
-      // 几乎无关 → 更低封顶
-      if (calibMean < 0.15 && lit < 0.2) score = Math.min(score, 20);
-
+      if (keyCov < 0.08) score = Math.min(score, 40);         // 关键词关卡
+      if (hitRate === 0 && lit < 0.15) score = Math.min(score, 25);
       score = Math.round(Math.max(0, Math.min(100, score)));
-      return { score, pass: score >= 50, hitRate, literal: lit, semantic: calibMean, engine: 'semantic' };
+      return { score, pass: score >= 50, hitRate, literal: lit, keyCov, semantic: calibMean, engine: 'semantic' };
     }
   };
 
   /* ---------- 统一判分入口 ---------- */
-  async function grade(answer, reference) {
+  async function grade(answer, reference, type) {
     const ref = reference || '';
     Semantic.ensure();
     if (Semantic.status === 'ready') {
-      try { return await Semantic.grade(answer, ref); } catch (e) { /* 降级 */ }
+      try { return await Semantic.grade(answer, ref, type); } catch (e) { /* 降级 */ }
     }
-    return gradeLiteral(answer, ref);
+    return gradeLiteral(answer, ref, type);
   }
 
-  function gradeSync(answer, reference) {
-    return gradeLiteral(answer, reference || '');
+  function gradeSync(answer, reference, type) {
+    return gradeLiteral(answer, reference || '', type);
   }
 
   /* ---------- .doc 导入导出（沿用原格式） ---------- */
@@ -617,6 +700,7 @@
   }
 
   function importQuestions(parsed, mode) {
+    invalidateKeyPoints();
     const target = mode === 'replace' ? [] : Bank.questions().slice();
     const seen = new Set(target.map((q) => plainText(q.question) + '|' + q.chapterId));
     let added = 0, updated = 0, skipped = 0;
@@ -673,6 +757,104 @@
     location.reload();
   }
 
+  /* ---------- 关键词关卡：IDF 加权的要点覆盖 ---------- */
+  const KeyPoints = {
+    idf: null,
+    df: null,
+    N: 0,
+
+    bg(text) {
+      const s = plainText(text);
+      const out = [];
+      for (let i = 0; i < s.length - 1; i++) out.push(s.slice(i, i + 2));
+      return out;
+    },
+
+    prepare() {
+      const points = [];
+      Bank.questions().forEach((q) => splitPoints(q.answer).forEach((x) => points.push(x)));
+      const df = new Map();
+      points.forEach((pt) => {
+        const seen = new Set(this.bg(pt));
+        seen.forEach((g) => df.set(g, (df.get(g) || 0) + 1));
+      });
+      this.df = df;
+      this.N = Math.max(1, points.length);
+      this.idf = new Map();
+      df.forEach((v, k) => this.idf.set(k, Math.log(1 + this.N / (1 + v))));
+    },
+
+    weight(g) {
+      if (!this.idf) return 1;
+      return this.idf.get(g) || Math.log(1 + this.N);
+    },
+
+    /** 单要点：答案覆盖了该要点多少「信息量」，返回 0~1 */
+    coverage(point, answerText) {
+      const ref = this.bg(point);
+      if (!ref.length) return 0;
+      const ans = new Set(this.bg(answerText));
+      let total = 0, hit = 0;
+      ref.forEach((g) => {
+        const w = this.weight(g);
+        total += w;
+        if (ans.has(g)) hit += w;
+      });
+      return total ? hit / total : 0;
+    },
+
+    /** 整题：按要点求平均覆盖 */
+    coverageOf(points, answerText) {
+      if (!points.length) return 0;
+      let sum = 0;
+      points.forEach((p) => { sum += this.coverage(p, answerText); });
+      return sum / points.length;
+    }
+  };
+
+  /* ---------- 答题记录（纯记录，不参与判分/抽取） ---------- */
+  const LS_LOG = 'kaoyanQuizLog_v1';
+
+  const Log = {
+    data: [],
+    load() {
+      try {
+        const raw = localStorage.getItem(LS_LOG);
+        this.data = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(this.data)) this.data = [];
+      } catch (e) { this.data = []; }
+      return this.data;
+    },
+    save() {
+      try { localStorage.setItem(LS_LOG, JSON.stringify(this.data)); } catch (e) {}
+    },
+    add(entry) {
+      this.data.push(entry);
+      if (this.data.length > 1500) this.data = this.data.slice(-1500);
+      this.save();
+    },
+    clear() { this.data = []; this.save(); },
+    count() { return this.data.length; }
+  };
+
+  function buildLogText() {
+    if (!Log.data.length) return '（还没有答题记录）';
+    const lines = ['答题记录 · 共 ' + Log.data.length + ' 条', '导出时间：' + new Date().toLocaleString(), ''];
+    Log.data.forEach((e, i) => {
+      lines.push('【' + (i + 1) + '】' + (e.time || ''));
+      lines.push('题目：' + (e.question || ''));
+      lines.push('题型：' + (e.type || '') + '　章节：' + (e.chapter || ''));
+      lines.push('我的答案：' + (e.answer || '（空）'));
+      lines.push('标准答案：' + (e.reference || ''));
+      lines.push('得分：' + e.score + '　命中率：' + Math.round((e.hitRate || 0) * 100) + '%' +
+        '　字面覆盖：' + Math.round((e.literal || 0) * 100) + '%' +
+        (typeof e.semantic === 'number' ? '　语义：' + e.semantic.toFixed(3) : '') +
+        '　引擎：' + (e.engine === 'semantic' ? '语义' : '字面'));
+      lines.push('');
+    });
+    return lines.join('\n');
+  }
+
   /* ---------- 抽题 / 组卷 ---------- */
   function pickRandom(opt, count) {
     const o = opt || {};
@@ -697,7 +879,7 @@
   window.App = {
     VERSION, forceUpdate, Bank, Stats, Settings, Semantic,
     grade, gradeSync, splitPoints, plainText, escapeHtml, shuffle,
-    pickRandom, buildExam,
+    pickRandom, buildExam, Log, buildLogText, KeyPoints,
     buildDocText, buildDocFile, parseDocText, importQuestions,
     bigrams, literalCoverage
   };

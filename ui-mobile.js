@@ -204,6 +204,37 @@
       body.appendChild(f3);
 
 
+      const f5 = el('div', 'm-field');
+      const rLabel = el('label', 'm-check');
+      const rCb = document.createElement('input');
+      rCb.type = 'checkbox'; rCb.checked = s.reranker === true;
+      const rState = el('span', '', '');
+      rState.style.marginLeft = '8px';
+      rState.style.fontSize = '12px';
+      rState.style.color = '#999';
+      const paint = () => {
+        const raw = App.Semantic.rerankStatus;
+        const st = String(raw).split(':')[0];
+        const pct = String(raw).includes(':') ? String(raw).split(':')[1] : '';
+        rState.textContent = st === 'ready' ? '已启用'
+          : st === 'loading' ? '加载中 ' + pct + '%'
+          : st === 'failed' ? '加载失败' : '未加载';
+        rState.style.color = st === 'ready' ? '#07C160' : (st === 'failed' ? '#FA5151' : '#999');
+      };
+      paint();
+      App.Semantic.onRerank(paint);
+      rCb.onchange = () => {
+        s.reranker = rCb.checked;
+        Settings.save();
+        if (rCb.checked) App.Semantic.initReranker();
+        paint();
+      };
+      rLabel.appendChild(rCb);
+      rLabel.appendChild(document.createTextNode('启用重排模型'));
+      rLabel.appendChild(rState);
+      f5.appendChild(rLabel);
+      body.appendChild(f5);
+
       const ok = el('button', 'btn btn-primary', '完成');
       ok.style.width = '100%';
       ok.onclick = () => { Settings.save(); closeSheet(); render(); };
@@ -359,7 +390,9 @@
       '命中要点 ' + Math.round(res.hitRate * 100) + '%',
       '字面覆盖 ' + Math.round(res.literal * 100) + '%'
     ];
-    if (typeof res.semantic === 'number') parts.push('语义相似 ' + res.semantic.toFixed(2));
+    if (typeof res.semantic === 'number') {
+      parts.push((res.engine === 'rerank' ? '重排置信 ' : '语义相似 ') + res.semantic.toFixed(2));
+    }
     d.textContent = parts.join(' · ');
     d.style.fontSize = '12px';
     d.style.color = '#999';
@@ -389,6 +422,17 @@
     return c;
   }
 
+  function logAnswer(q, answer, res) {
+    const ch = Bank.chapterName(q.chapterId);
+    App.Log.add({
+      time: new Date().toLocaleString(),
+      question: q.question, type: q.type, chapter: ch.name || '',
+      answer: answer, reference: q.answer || '',
+      score: res.score, hitRate: res.hitRate, literal: res.literal,
+      semantic: res.semantic, engine: res.engine
+    });
+  }
+
   async function submitQuiz() {
     if (state.busy) return;
     const ta = document.getElementById('mInput');
@@ -397,9 +441,10 @@
     const q = state.quiz[state.idx];
     state.busy = true; render();
     state.answers[state.idx] = val;
-    const res = await App.grade(val, q.answer || '');
+    const res = await App.grade(val, q.answer || '', q.type);
     state.results[state.idx] = res;
     Stats.record(q.id, res.score, res.pass);
+    logAnswer(q, val, res);
     state.busy = false;
     render();
     const body = document.querySelector('.m-body');
@@ -901,6 +946,16 @@
       wrap.appendChild(row);
     });
 
+    const expLog = el('button', 'btn btn-primary m-btn-solo', '⤓ 导出答题记录（' + App.Log.count() + ' 条）');
+    expLog.onclick = () => downloadLog();
+    wrap.appendChild(expLog);
+    if (App.Log.count()) {
+      const clr = el('button', 'btn m-btn-solo', '清空记录');
+      clr.style.color = '#FA5151';
+      clr.onclick = () => { if (confirm('清空全部答题记录？')) { App.Log.clear(); render(); } };
+      wrap.appendChild(clr);
+    }
+
     const reset = el('button', 'btn m-btn-solo', '重置统计');
     reset.style.color = '#FA5151';
     reset.onclick = () => { if (confirm('确定重置全部统计？')) { Stats.reset(); render(); } };
@@ -923,6 +978,17 @@
     ver.style.color = '#BBB';
     wrap.appendChild(ver);
     return wrap;
+  }
+
+  function downloadLog() {
+    const text = App.buildLogText();
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '答题记录_' + Stats.todayKey() + '.txt';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+    if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
   }
 
   /* ---------- 键盘 ---------- */

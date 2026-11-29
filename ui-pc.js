@@ -201,6 +201,36 @@
       l3.appendChild(cbLabel);
       body.appendChild(l3);
 
+      const l5 = el('div', 'p-field');
+      const rLabel = el('label', 'p-check');
+      const rCb = document.createElement('input');
+      rCb.type = 'checkbox'; rCb.checked = s.reranker === true;
+      const rState = el('span', '', '');
+      rState.style.marginLeft = '8px';
+      rState.style.fontSize = '12px';
+      rState.style.color = '#999';
+      const paint = () => {
+        const raw = App.Semantic.rerankStatus;
+        const st = String(raw).split(':')[0];
+        const pct = String(raw).includes(':') ? String(raw).split(':')[1] : '';
+        rState.textContent = st === 'ready' ? '已启用'
+          : st === 'loading' ? '加载中 ' + pct + '%（266MB）'
+          : st === 'failed' ? '加载失败（可重试）' : '未加载';
+        rState.style.color = st === 'ready' ? '#07C160' : (st === 'failed' ? '#FA5151' : '#999');
+      };
+      paint();
+      App.Semantic.onRerank(paint);
+      rCb.onchange = () => {
+        s.reranker = rCb.checked;
+        Settings.save();
+        if (rCb.checked) App.Semantic.initReranker();
+        paint();
+      };
+      rLabel.appendChild(rCb);
+      rLabel.appendChild(document.createTextNode('启用重排模型（更准）'));
+      rLabel.appendChild(rState);
+      l5.appendChild(rLabel);
+      body.appendChild(l5);
     }, (foot) => {
       const ok = el('button', 'btn btn-primary', '完成');
       ok.onclick = () => { Settings.save(); closeModal(); render(); };
@@ -782,6 +812,20 @@
       ver.textContent = (App.VERSION || '') + ' · 共 ' + Bank.questions().length + ' 题';
       body.appendChild(ver);
     }
+
+    // 答题记录导出：无论是否选中日期都显示
+    const logRow = el('div', 'p-actions');
+    const expLog = el('button', 'btn btn-primary', '⤓ 导出答题记录（' + App.Log.count() + ' 条）');
+    expLog.onclick = () => downloadLog();
+    logRow.appendChild(expLog);
+    if (App.Log.count()) {
+      const clr = el('button', 'btn', '清空记录');
+      clr.style.color = '#FA5151';
+      clr.onclick = () => { if (confirm('清空全部答题记录？')) { App.Log.clear(); render(); } };
+      logRow.appendChild(clr);
+    }
+    body.appendChild(logRow);
+
     wrap.appendChild(head); wrap.appendChild(body);
     return wrap;
   }
@@ -792,7 +836,9 @@
       '命中要点 ' + Math.round(res.hitRate * 100) + '%',
       '字面覆盖 ' + Math.round(res.literal * 100) + '%'
     ];
-    if (typeof res.semantic === 'number') parts.push('语义相似 ' + res.semantic.toFixed(2));
+    if (typeof res.semantic === 'number') {
+      parts.push((res.engine === 'rerank' ? '重排置信 ' : '语义相似 ') + res.semantic.toFixed(2));
+    }
     d.textContent = parts.join(' · ');
     d.style.fontSize = '12px';
     d.style.color = '#999';
@@ -879,9 +925,10 @@
       const q = state.quiz[state.idx];
       state.answers[state.idx] = curVal;
       state.busy = true; render();
-      const res = await App.grade(curVal, q.answer || '');
+      const res = await App.grade(curVal, q.answer || '', q.type);
       state.results[state.idx] = res;
       Stats.record(q.id, res.score, res.pass);
+      logAnswer(q, curVal, res);
       state.busy = false;
     }
     // 未作答的记 0 分
@@ -896,6 +943,17 @@
     render();
   }
 
+  function logAnswer(q, answer, res) {
+    const ch = Bank.chapterName(q.chapterId);
+    App.Log.add({
+      time: new Date().toLocaleString(),
+      question: q.question, type: q.type, chapter: ch.name || '',
+      answer: answer, reference: q.answer || '',
+      score: res.score, hitRate: res.hitRate, literal: res.literal,
+      semantic: res.semantic, engine: res.engine
+    });
+  }
+
   async function submitQuiz() {
     if (state.busy) return;
     const ta = document.getElementById('pInput');
@@ -904,9 +962,10 @@
     const q = state.quiz[state.idx];
     state.busy = true; render();
     state.answers[state.idx] = val;
-    const res = await App.grade(val, q.answer || '');
+    const res = await App.grade(val, q.answer || '', q.type);
     state.results[state.idx] = res;
     Stats.record(q.id, res.score, res.pass);
+    logAnswer(q, val, res);
     state.busy = false;
     render();
   }
@@ -974,6 +1033,17 @@
       }
       return true;
     });
+  }
+
+  function downloadLog() {
+    const text = App.buildLogText();
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '答题记录_' + Stats.todayKey() + '.txt';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+    if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
   }
 
   function newQuestion() {
