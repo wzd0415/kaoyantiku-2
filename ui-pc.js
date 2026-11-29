@@ -28,7 +28,7 @@
     background:#F7F7F7;display:flex;align-items:center;gap:6px}
   .p-list-head .act{margin-left:auto;font-size:12px;font-weight:400;color:#07C160;padding:4px 6px}
   .p-list-head .act.gray{color:#666}
-  .p-list-body{flex:1 1 auto;min-height:0;overflow-y:auto;contain:layout paint}
+  .p-list-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scroll-behavior:auto}
   .p-statfoot{flex:0 0 auto;display:flex;gap:8px;padding:10px 12px;background:#F7F7F7;border-top:.5px solid #E5E5E5}
   .p-submit{flex:0 0 auto;display:flex;align-items:center;justify-content:center;height:46px;
     background:#07C160;color:#fff;font-size:15px;font-weight:600;cursor:pointer;
@@ -36,6 +36,10 @@
   .p-submit:hover{background:#06AD56}
   .p-submit:active{background:#059a4a;transform:scale(.995)}
   .p-submit.busy{background:#9EDFB8;cursor:default}
+  .p-submit.gray{background:#F2F2F2;color:#333;border-top:.5px solid #E5E5E5}
+  .p-submit.gray:hover{background:#EAEAEA}
+  .p-submit.gray:active{background:#E2E2E2;transform:scale(.995)}
+  .pressed.p-submit.gray{background:#E2E2E2 !important;transform:none !important}
 
   .p-item{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #F2F2F2;cursor:pointer}
   .p-item:hover{background:#F5F5F5}
@@ -65,7 +69,7 @@
   .p-detail-head{padding:12px 20px;border-bottom:.5px solid #E5E5E5;font-size:15px;font-weight:600;
     background:#F7F7F7;display:flex;align-items:center;gap:10px}
   .p-detail-head .meta{margin-left:auto;font-size:13px;font-weight:400;color:#999}
-  .p-detail-body{flex:1;overflow-y:auto;padding:18px 24px}
+  .p-detail-body{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:18px 24px}
 
   .p-detail-foot{flex:0 0 auto;padding:10px 16px;background:#F7F7F7;border-top:.5px solid #E0E0E0;
     display:flex;gap:8px;align-items:flex-end}
@@ -127,8 +131,8 @@
   const state = {
     tab: 'quiz', quiz: [], idx: 0, results: [],
     recite: [], rIdx: 0, rShow: false,
-    keyword: '', editing: null, statsSel: null, finished: false, answers: {},
-    startedAt: 0, expanded: null, justOpened: null,
+    keyword: '', editing: null, statsSel: null, finished: false, answers: {}, resetScroll: false, reviewIdx: null,
+    startedAt: 0, elapsed: 0, expanded: null, justOpened: null,
     filter: { subject: 'all', chapter: 'all', type: 'all', origOnly: false },
     busy: false
   };
@@ -360,8 +364,23 @@
     detail.appendChild(renderDetail());
     app.appendChild(detail);
 
+    // 保留滚动位置，避免重绘后跳回顶部
+    const keepScroll = [];
+    const resetScroll = state.resetScroll === true;
+    state.resetScroll = false;
+    rootEl.querySelectorAll('.p-list-body,.p-detail-body').forEach(function (n, i) {
+      keepScroll[i] = n.scrollTop;
+    });
+
     rootEl.innerHTML = '';
     rootEl.appendChild(app);
+
+    if (!resetScroll && keepScroll.length) {
+      rootEl.querySelectorAll('.p-list-body,.p-detail-body').forEach(function (n, i) {
+        if (keepScroll[i]) n.scrollTop = keepScroll[i];
+      });
+    }
+
     startTicker();
     bindPressFxPC();
     bindSpaceNext();
@@ -424,8 +443,9 @@
     window.__pcTicker = setInterval(function () {
       const el = document.getElementById('pTimer');
       if (!el) return;
+      const end = state.finished && state.elapsed ? state.startedAt + state.elapsed * 1000 : Date.now();
       if (!state.startedAt) { el.textContent = '00:00'; return; }
-      const s = Math.max(0, Math.floor((Date.now() - state.startedAt) / 1000));
+      const s = Math.max(0, Math.floor((end - state.startedAt) / 1000));
       el.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
     }, 1000);
   }
@@ -459,8 +479,10 @@
           state.quiz = []; state.results = []; state.idx = 0; state.finished = false; state.answers = {};
           state.recite = []; state.rIdx = 0; state.rShow = false;
           state.expanded = null;
+          state.editing = null;      // 切走后编辑表单清空
         }
         state.tab = k;
+        state.resetScroll = true;
         render();
       };
       rail.appendChild(b);
@@ -522,8 +544,12 @@
         const row = el('div', 'p-item' + (i === cur ? ' on' : ''));
         row.innerHTML = '<div class="t">' + (i + 1) + '. ' + escapeHtml(String(q.question || '').slice(0, 18)) + '</div>';
         row.onclick = () => {
-          if (state.tab === 'quiz') state.idx = i;
-          else { state.rIdx = i; state.rShow = false; }
+          if (state.tab === 'quiz') {
+            state.idx = i;
+            if (state.finished) state.reviewIdx = i;   // 本轮已结束 → 直接回顾这题
+          } else {
+            state.rIdx = i; state.rShow = false;
+          }
           render();
         };
         body.appendChild(row);
@@ -601,7 +627,7 @@
         const list = App.pickRandom(Settings.data, Settings.data.count);
         if (!list.length) { alert('该条件下暂无题目'); return; }
         state.quiz = list; state.idx = 0; state.results = []; state.answers = {};
-        state.finished = false; state.startedAt = Date.now();
+        state.finished = false; state.startedAt = Date.now(); state.elapsed = 0;
         render();
       };
       body.appendChild(randRow);
@@ -667,11 +693,17 @@
       wrap.appendChild(bar);
     }
 
-    // 提交按钮：固定在列表底部（不遮挡题目列表）
-    if (state.tab === 'quiz' && activeList.length && !state.finished) {
-      const submitAll = el('div', 'p-submit', '提交本轮');
-      submitAll.onclick = () => finishQuiz();
-      wrap.appendChild(submitAll);
+    // 底部按钮：本轮进行中=提交本轮；已结束=回到结果页
+    if (state.tab === 'quiz' && activeList.length) {
+      if (!state.finished) {
+        const submitAll = el('div', 'p-submit', '提交本轮');
+        submitAll.onclick = () => finishQuiz();
+        wrap.appendChild(submitAll);
+      } else {
+        const toResult = el('div', 'p-submit gray', '结果页');
+        toResult.onclick = () => { state.reviewIdx = null; render(); };
+        wrap.appendChild(toResult);
+      }
     }
 
     return wrap;
@@ -693,9 +725,49 @@
         wrap.appendChild(head); wrap.appendChild(body);
         return wrap;
       }
+      if (isQuiz && state.finished && state.reviewIdx != null) {
+        const rq = arr[state.reviewIdx];
+        const rr = state.results[state.reviewIdx] || { score: 0, pass: false };
+        head.innerHTML = '回顾 · 第 ' + (state.reviewIdx + 1) + ' 题' +
+          '<span class="meta">' + (state.reviewIdx + 1) + ' / ' + arr.length + '</span>';
+        const box = el('div', 'p-quiz');
+        box.appendChild(metaLine(rq));
+        box.appendChild(el('div', 'qtext', rq.question || ''));
+        const sc = el('div', 'p-score');
+        sc.innerHTML = '<span class="num ' + (rr.pass ? 'ok' : 'bad') + '">' + rr.score + '</span>' +
+          '<span class="badge ' + (rr.pass ? 'green' : '') + '">' + (rr.pass ? '达标' : '未达标') + '</span>';
+        box.appendChild(sc);
+        box.appendChild(detailLine(rr));
+        if (state.answers[state.reviewIdx]) {
+          box.appendChild(el('div', 'qmeta', '你的答案'));
+          box.appendChild(el('div', 'std-box own', state.answers[state.reviewIdx]));
+        }
+        box.appendChild(el('div', 'qmeta', '标准答案'));
+        box.appendChild(el('div', 'std-box', rq.answer || ''));
+        const acts = el('div', 'p-actions');
+        const prev = el('button', 'btn', '上一题');
+        prev.onclick = () => {
+          if (state.reviewIdx > 0) { state.reviewIdx -= 1; state.idx = state.reviewIdx; render(); }
+        };
+        const next = el('button', 'btn', '下一题');
+        next.onclick = () => {
+          if (state.reviewIdx < arr.length - 1) { state.reviewIdx += 1; state.idx = state.reviewIdx; render(); }
+        };
+        const backR = el('button', 'btn btn-primary', '返回结果');
+        backR.onclick = () => { state.reviewIdx = null; render(); };
+        acts.appendChild(prev); acts.appendChild(next); acts.appendChild(backR);
+        box.appendChild(acts);
+        body.appendChild(box);
+        wrap.appendChild(head); wrap.appendChild(body);
+        return wrap;
+      }
+
       if (isQuiz && state.finished) {
         head.innerHTML = '本轮结果<span class="meta">' + arr.length + ' 题</span>';
-        const scores = state.results.map((r) => (r ? r.score : 0));
+        const scores = Array.from({ length: arr.length }, (_, i) => {
+          const r = state.results[i];
+          return r && typeof r.score === 'number' ? r.score : 0;
+        });
         const avg = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
         const pass = state.results.filter((r) => r && r.pass).length;
         const box = el('div', 'p-quiz');
@@ -703,7 +775,7 @@
         h.innerHTML = '<span class="num ' + (avg >= 50 ? 'ok' : 'bad') + '">' + avg + '</span><span class="lbl">平均分</span>';
         box.appendChild(h);
         const st = el('div', 'p-result-stat');
-        const used = state.startedAt ? Math.floor((Date.now() - state.startedAt) / 1000) : 0;
+        const used = state.elapsed || 0;
         const usedText = String(Math.floor(used / 60)).padStart(2, '0') + ':' + String(used % 60).padStart(2, '0');
         st.innerHTML = '<span>达标 <b>' + pass + '</b> / ' + arr.length + '</span>' +
           '<span>最佳 <b>' + (scores.length ? Math.max.apply(null, scores) : 0) + '</b></span>' +
@@ -720,15 +792,14 @@
             (missed
               ? '<span class="s" style="color:#BBB;font-weight:400">未作答</span>'
               : '<span class="s ' + (r && r.pass ? 'ok' : 'bad') + '">' + (r ? r.score : 0) + '</span>');
-          row.onclick = () => { state.idx = i; state.finished = false; render(); };
           list.appendChild(row);
         });
         box.appendChild(list);
         const acts = el('div', 'p-actions');
         const again = el('button', 'btn btn-primary', '再来一轮');
-        again.onclick = () => { state.quiz = []; state.results = []; state.idx = 0; state.finished = false; state.answers = {}; state.startedAt = 0; state.expanded = null; render(); };
+        again.onclick = () => { state.quiz = []; state.results = []; state.idx = 0; state.finished = false; state.answers = {}; state.startedAt = 0; state.expanded = null; state.reviewIdx = null; state.elapsed = 0; render(); };
         const back = el('button', 'btn', '返回科目');
-        back.onclick = () => { state.quiz = []; state.results = []; state.idx = 0; state.finished = false; state.answers = {}; state.startedAt = 0; state.expanded = null; render(); };
+        back.onclick = () => { state.quiz = []; state.results = []; state.idx = 0; state.finished = false; state.answers = {}; state.startedAt = 0; state.expanded = null; state.reviewIdx = null; state.elapsed = 0; render(); };
         acts.appendChild(again); acts.appendChild(back);
         box.appendChild(acts);
         body.appendChild(box);
@@ -998,7 +1069,7 @@
     if (!pool.length) { alert('该条件下暂无题目'); return; }
     state.quiz = App.shuffle(pool).slice(0, Math.min(Settings.data.count, pool.length));
     state.idx = 0; state.results = []; state.answers = {}; state.finished = false;
-    state.startedAt = Date.now();
+    state.startedAt = Date.now(); state.elapsed = 0;
     render();
   }
 
@@ -1032,7 +1103,9 @@
         Stats.record(q.id, 0, false);
       }
     });
+    state.elapsed = state.startedAt ? Math.floor((Date.now() - state.startedAt) / 1000) : 0;
     state.finished = true;
+    state.reviewIdx = null;
     state.expanded = null;      // 退出后收起科目
     render();
   }
@@ -1156,7 +1229,17 @@
         window.__pcVecPoll = setInterval(function () {
           if (!rootEl || state.tab !== 'bank') return;
           const p = App.Semantic.progress();
-          if (p.cached !== window.__pcVecLast) { window.__pcVecLast = p.cached; render(); }
+          if (p.cached === window.__pcVecLast) return;
+          window.__pcVecLast = p.cached;
+          const line = rootEl.querySelector('.p-vecline');
+          const fill = rootEl.querySelector('.p-vecfill');
+          if (line && fill) {
+            line.innerHTML = '<span>要点向量 ' + p.cached + ' / ' + p.total +
+              (App.Semantic.precomputing ? ' · 补齐中…' : '') + '</span><span>' + p.pct + '%</span>';
+            fill.style.width = p.pct + '%';
+          } else {
+            render();
+          }
         }, 3000);
       }
       if (!window.__pcModelHooked) {

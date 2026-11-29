@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION = 'v1.22.3 · 2026-11-29';
+  const VERSION = 'v1.24.1 · 2026-11-29';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
   const LS_SET = 'kaoyanQuizSettings_v1';
@@ -908,10 +908,15 @@
       lines.push('题型：' + (e.type || '') + '　章节：' + (e.chapter || ''));
       lines.push('我的答案：' + (e.answer || '（空）'));
       lines.push('标准答案：' + (e.reference || ''));
-      lines.push('得分：' + e.score + '　命中率：' + Math.round((e.hitRate || 0) * 100) + '%' +
+      const eng = e.engine === 'rerank' ? '重排+向量' : (e.engine === 'semantic' ? '向量' : '字面');
+      lines.push('得分：' + e.score +
+        '　命中率：' + Math.round((e.hitRate || 0) * 100) + '%' +
         '　字面覆盖：' + Math.round((e.literal || 0) * 100) + '%' +
-        (typeof e.semantic === 'number' ? '　语义：' + e.semantic.toFixed(3) : '') +
-        '　引擎：' + (e.engine === 'semantic' ? '语义' : '字面'));
+        (typeof e.keyCov === 'number' ? '　关键词覆盖：' + Math.round(e.keyCov * 100) + '%' : '') +
+        (typeof e.semantic === 'number'
+          ? (e.engine === 'rerank' ? '　重排置信：' + e.semantic.toFixed(3) : '　语义相似：' + e.semantic.toFixed(3))
+          : '') +
+        '　引擎：' + eng);
       lines.push('');
     });
     return lines.join('\n');

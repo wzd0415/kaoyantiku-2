@@ -16,6 +16,7 @@
   .m-head .back{color:#666;font-size:20px;line-height:1;padding:0 6px 0 0;transition:opacity .15s,transform .1s}
   .m-head .back:active{opacity:.45;transform:scale(.92)}
   .m-head .meta{margin-left:auto;font-size:13px;font-weight:400;color:#999}
+  .m-timer{font-size:14px;font-weight:400;color:#07C160;font-variant-numeric:tabular-nums;margin-left:10px}
   .m-head .act{margin-left:auto;font-size:14px;font-weight:400;color:#07C160;padding:4px 8px;
     border-radius:6px;transition:background .15s,transform .1s}
   .m-head .act:active{background:#E9F8F0;transform:scale(.96)}
@@ -130,7 +131,8 @@
     tab: 'quiz', screen: 'list',
     quiz: [], idx: 0, results: [],
     recite: [], rIdx: 0, rShow: false,
-    keyword: '', editing: null, busy: false, dataText: '', answers: {}, expanded: null, justOpened: null,
+    keyword: '', editing: null, busy: false, dataText: '', answers: {}, expanded: null, justOpened: null, resetScroll: false,
+    startedAt: 0, elapsed: 0,
     filter: { subject: 'all', chapter: 'all', type: 'all', origOnly: false },
   };
 
@@ -308,10 +310,15 @@
     if (state.screen === 'quiz' && !state.results[state.idx]) app.appendChild(renderComposer());
     app.appendChild(renderNav());
 
+    const keepTop = state.resetScroll ? 0 : ((rootEl.querySelector('.m-body') || {}).scrollTop || 0);
+    state.resetScroll = false;
+
     rootEl.innerHTML = '';
     rootEl.appendChild(app);
+    if (keepTop) { const nb = app.querySelector('.m-body'); if (nb) nb.scrollTop = keepTop; }
     bindKeyboard(app);
     bindPressFx();
+    startTickerM();
 
     // 答题页：自动聚焦（点击进入本身是用户手势，允许弹键盘）
     if (state.screen === 'quiz' && !state.results[state.idx]) {
@@ -332,6 +339,14 @@
       h.appendChild(document.createTextNode(isQuiz ? '答题' : '背题'));
       const arr = isQuiz ? state.quiz : state.recite;
       const idx = isQuiz ? state.idx : state.rIdx;
+      const timer = el('span', 'm-timer', '');
+      timer.id = 'mTimer';
+      if (state.startedAt) {
+        const end0 = state.elapsed ? state.startedAt + state.elapsed * 1000 : Date.now();
+        const s0 = Math.max(0, Math.floor((end0 - state.startedAt) / 1000));
+        timer.textContent = '⏳ ' + String(Math.floor(s0 / 60)).padStart(2, '0') + ':' + String(s0 % 60).padStart(2, '0');
+      }
+      if (isQuiz) h.appendChild(timer);
       h.appendChild(el('span', 'meta', (idx + 1) + ' / ' + arr.length));
     } else if (state.screen === 'editor') {
       const back = el('button', 'back', '‹');
@@ -371,7 +386,7 @@
           state.quiz = []; state.results = []; state.idx = 0; state.answers = {};
           state.recite = []; state.rIdx = 0; state.rShow = false;
         }
-        state.tab = k; state.screen = 'list'; state.expanded = null;
+        state.tab = k; state.screen = 'list'; state.expanded = null; state.resetScroll = true;
         render();
       };
       nav.appendChild(b);
@@ -403,6 +418,7 @@
 
   function startQuiz(ids) {
     state.expanded = null;
+    state.startedAt = Date.now(); state.elapsed = 0;
     const pool = Bank.pool(ids, Settings.data);
     if (!pool.length) { alert('该条件下暂无题目'); return; }
     state.quiz = App.shuffle(pool).slice(0, Math.min(Settings.data.count, pool.length));
@@ -508,7 +524,11 @@
 
   function nextQuestion() {
     if (state.idx < state.quiz.length - 1) { state.idx += 1; render(); }
-    else { state.screen = 'result'; render(); }
+    else {
+      state.elapsed = state.startedAt ? Math.floor((Date.now() - state.startedAt) / 1000) : 0;
+      state.screen = 'result';
+      render();
+    }
   }
 
   /* ---------- 结果页 ---------- */
@@ -524,9 +544,12 @@
     wrap.appendChild(head);
 
     const stat = el('div', 'm-result-stat');
+    const usedS = state.elapsed || 0;
+    const usedText = String(Math.floor(usedS / 60)).padStart(2, '0') + ':' + String(usedS % 60).padStart(2, '0');
     stat.innerHTML = '<span>达标 <b>' + pass + '</b> / ' + state.quiz.length + '</span>' +
       '<span>最佳 <b>' + (scores.length ? Math.max.apply(null, scores) : 0) + '</b></span>' +
-      '<span>最低 <b>' + (scores.length ? Math.min.apply(null, scores) : 0) + '</b></span>';
+      '<span>最低 <b>' + (scores.length ? Math.min.apply(null, scores) : 0) + '</b></span>' +
+      '<span>用时 <b>' + usedText + '</b></span>';
     wrap.appendChild(stat);
 
     const list = el('div', 'm-result-list');
@@ -542,9 +565,9 @@
 
     const actions = el('div', 'm-actions');
     const again = el('button', 'btn btn-primary', '再来一轮');
-    again.onclick = () => { state.quiz = []; state.results = []; state.idx = 0; state.answers = {}; state.screen = 'list'; render(); };
+    again.onclick = () => { state.quiz = []; state.results = []; state.idx = 0; state.answers = {}; state.startedAt = 0; state.elapsed = 0; state.screen = 'list'; render(); };
     const back = el('button', 'btn', '返回科目');
-    back.onclick = () => { state.quiz = []; state.results = []; state.idx = 0; state.answers = {}; state.screen = 'list'; render(); };
+    back.onclick = () => { state.quiz = []; state.results = []; state.idx = 0; state.answers = {}; state.startedAt = 0; state.elapsed = 0; state.screen = 'list'; render(); };
     actions.appendChild(again); actions.appendChild(back);
     wrap.appendChild(actions);
     return wrap;
@@ -604,6 +627,7 @@
   function startWithList(list) {
     if (!list.length) { alert('该条件下暂无题目'); return; }
     state.expanded = null;
+    state.startedAt = Date.now(); state.elapsed = 0;
     state.quiz = list; state.idx = 0; state.results = []; state.answers = {};
     state.screen = 'quiz'; pushScreen('quiz'); render();
   }
@@ -1032,6 +1056,18 @@
   }
 
   /* ---------- 键盘 ---------- */
+  function startTickerM() {
+    if (window.__mobTicker) return;
+    window.__mobTicker = setInterval(function () {
+      const el = document.getElementById('mTimer');
+      if (!el) return;
+      if (!state.startedAt) { el.textContent = ''; return; }
+      const end = state.elapsed ? state.startedAt + state.elapsed * 1000 : Date.now();
+      const s = Math.max(0, Math.floor((end - state.startedAt) / 1000));
+      el.textContent = '⏳ ' + String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+    }, 1000);
+  }
+
   function bindPressFx() {
     if (window.__pressFxBound) return;
     window.__pressFxBound = true;
@@ -1107,6 +1143,7 @@
 
   function backToList() {
     state.expanded = null;
+    state.startedAt = 0; state.elapsed = 0;
     state.quiz = []; state.results = []; state.idx = 0; state.answers = {};
     state.recite = []; state.rIdx = 0; state.rShow = false;
     state.editing = null;
@@ -1139,7 +1176,17 @@
         window.__mobVecPoll = setInterval(function () {
           if (!rootEl || state.tab !== 'bank' || state.screen !== 'list') return;
           const p = App.Semantic.progress();
-          if (p.cached !== window.__mobVecLast) { window.__mobVecLast = p.cached; render(); }
+          if (p.cached === window.__mobVecLast) return;
+          window.__mobVecLast = p.cached;
+          const line = rootEl.querySelector('.m-vecline');
+          const fill = rootEl.querySelector('.m-vecfill');
+          if (line && fill) {
+            line.innerHTML = '<span>要点向量 ' + p.cached + ' / ' + p.total +
+              (App.Semantic.precomputing ? ' · 补齐中…' : '') + '</span><span>' + p.pct + '%</span>';
+            fill.style.width = p.pct + '%';
+          } else {
+            render();
+          }
         }, 3000);
       }
       if (!window.__mobModelHooked) {
