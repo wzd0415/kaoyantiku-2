@@ -299,6 +299,22 @@
       rLine.appendChild(rState);
       rRow.appendChild(rHead);
       rRow.appendChild(rLine);
+      const vecBtn = el('button', 'btn', '⤓ 导出向量包');
+      vecBtn.style.fontSize = '12px';
+      vecBtn.style.padding = '4px 10px';
+      vecBtn.onclick = () => {
+        const data = App.exportVectors();
+        if (!data.total) { alert('题库为空'); return; }
+        const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'vec_' + Stats.todayKey() + '.json';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+        alert('已导出 ' + Object.keys(data.vec).length + ' 条向量（缺 ' + data.missing + ' 条）');
+      };
+      rRow.appendChild(vecBtn);
+
       const rHint = el('div', 'p-hint', '开启后判分更准，首次需下载 266MB；手机上会明显变慢。');
       rRow.appendChild(rHint);
       body.appendChild(rRow);

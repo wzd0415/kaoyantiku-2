@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION = 'v1.34.1 · 2026-11-29';
+  const VERSION = 'v1.34.2 · 2026-11-29';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
   const LS_SET = 'kaoyanQuizSettings_v1';
@@ -899,6 +899,35 @@
     location.reload();
   }
 
+  /** 导出向量包（用于生成新的 bank-pack.json） */
+  function exportVectors() {
+    const vec = {};
+    const seen = new Set();
+    let total = 0, missing = 0;
+    Bank.questions().forEach((q) => {
+      splitPoints(q.answer).forEach((pt) => {
+        if (seen.has(pt)) return;
+        seen.add(pt);
+        total += 1;
+        const key = Semantic.keyOf(pt);
+        // 已有包里带的，直接复用
+        if (Semantic.packVec && Semantic.packVec[key]) { vec[key] = Semantic.packVec[key]; return; }
+        const v = Semantic.cache.get(pt);
+        if (!v) { missing += 1; return; }
+        // 量化成 int8 + scale
+        let max = 0;
+        for (let i = 0; i < v.length; i++) max = Math.max(max, Math.abs(v[i]));
+        const s = max ? max / 127 : 1;
+        const i8 = new Int8Array(v.length);
+        for (let i = 0; i < v.length; i++) i8[i] = Math.max(-127, Math.min(127, Math.round(v[i] / s)));
+        let bin = '';
+        for (let i = 0; i < i8.length; i++) bin += String.fromCharCode(i8[i] & 0xff);
+        vec[key] = { d: btoa(bin), s: s };
+      });
+    });
+    return { sig: Semantic.packSig || 'Xenova/bge-small-zh-v1.5|q8', total, missing, vec };
+  }
+
   /* ---------- 关键词关卡：IDF 加权的要点覆盖 ---------- */
   const KeyPoints = {
     idf: null,
@@ -1100,7 +1129,7 @@
   window.App = {
     VERSION, forceUpdate, Bank, Stats, Settings, Semantic,
     grade, gradeSync, splitPoints, plainText, escapeHtml, shuffle,
-    pickRandom, buildExam, pickFresh, Recent, Log, buildLogText, buildTrainJsonl, KeyPoints, analyzeFeatures, fixChaptersOnce,
+    pickRandom, buildExam, pickFresh, Recent, Log, buildLogText, buildTrainJsonl, KeyPoints, analyzeFeatures, fixChaptersOnce, exportVectors,
     buildDocText, buildDocFile, parseDocText, importQuestions,
     bigrams, literalCoverage
   };

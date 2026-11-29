@@ -294,6 +294,20 @@
       rLine.appendChild(rDot);
       rLine.appendChild(rState);
       rRow.appendChild(rLine);
+      const vecBtn = el('button', 'btn m-btn-solo', '⤓ 导出向量包');
+      vecBtn.onclick = () => {
+        const data = App.exportVectors();
+        if (!data.total) { alert('题库为空'); return; }
+        const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'vec_' + Stats.todayKey() + '.json';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+        alert('已导出 ' + Object.keys(data.vec).length + ' 条向量（缺 ' + data.missing + ' 条）');
+      };
+      rRow.appendChild(vecBtn);
+
       const rHint = el('div', 'm-hint2', '更准，首次需下 266MB；手机上明显变慢。');
       rRow.appendChild(rHint);
       body.appendChild(rRow);
