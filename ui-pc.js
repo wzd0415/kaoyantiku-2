@@ -29,6 +29,7 @@
   .p-list-head .act{margin-left:auto;font-size:12px;font-weight:400;color:#07C160;padding:4px 6px}
   .p-list-head .act.gray{color:#666}
   .p-list-body{flex:1 1 auto;min-height:0;overflow-y:auto;contain:layout paint}
+  .p-statfoot{flex:0 0 auto;display:flex;gap:8px;padding:10px 12px;background:#F7F7F7;border-top:.5px solid #E5E5E5}
   .p-submit{flex:0 0 auto;display:flex;align-items:center;justify-content:center;height:46px;
     background:#07C160;color:#fff;font-size:15px;font-weight:600;cursor:pointer;
     border-bottom:1px solid #E5E5E5;transition:background .15s,transform .1s;user-select:none}
@@ -494,6 +495,14 @@
       setBtn.onclick = openSettings;
       head.appendChild(setBtn);
     }
+    if (state.tab === 'stats') {
+      const rs = el('button', 'act', '重置统计');
+      rs.style.color = '#FA5151';
+      rs.onclick = () => {
+        if (confirm('确定重置全部统计？')) { Stats.reset(); state.statsSel = null; render(); }
+      };
+      head.appendChild(rs);
+    }
     if (state.tab === 'bank') {
       const imp = el('button', 'act gray', '⇅ 导入/导出');
       imp.onclick = openData;
@@ -641,6 +650,22 @@
     }
 
     wrap.appendChild(body);
+
+    // 统计页：导出答题记录（固定在列底，同「提交本轮」位置）
+    if (state.tab === 'stats') {
+      const bar = el('div', 'p-statfoot');
+      const exp = el('button', 'btn btn-primary', '⤓ 导出答题记录（' + App.Log.count() + ' 条）');
+      exp.style.flex = '1';
+      exp.onclick = () => downloadLog();
+      bar.appendChild(exp);
+      if (App.Log.count()) {
+        const clr = el('button', 'btn', '清空');
+        clr.style.color = '#FA5151';
+        clr.onclick = () => { if (confirm('清空全部答题记录？')) { App.Log.clear(); render(); } };
+        bar.appendChild(clr);
+      }
+      wrap.appendChild(bar);
+    }
 
     // 提交按钮：固定在列表底部（不遮挡题目列表）
     if (state.tab === 'quiz' && activeList.length && !state.finished) {
@@ -883,31 +908,17 @@
           '</span><span class="v">' + s.total + ' 次 · ' + rate + '%</span>';
         body.appendChild(row);
       });
-      const reset = el('button', 'btn', '重置全部统计');
-      reset.style.color = '#FA5151';
-      reset.style.marginTop = '16px';
-      reset.onclick = () => { if (confirm('确定重置全部统计？')) { Stats.reset(); render(); } };
-      body.appendChild(reset);
-      const ver = el('div', 'p-stat-row');
-      ver.style.color = '#BBB';
-      ver.style.fontSize = '12px';
-      ver.style.border = '0';
-      ver.textContent = (App.VERSION || '') + ' · 共 ' + Bank.questions().length + ' 题';
-      body.appendChild(ver);
+      const delPage = el('button', 'btn', '删除本页');
+      delPage.style.color = '#FA5151';
+      delPage.style.marginTop = '16px';
+      delPage.onclick = () => {
+        if (!confirm('删除 ' + state.statsSel + ' 这天的记录？')) return;
+        Stats.removeDay(state.statsSel);
+        state.statsSel = null;
+        render();
+      };
+      body.appendChild(delPage);
     }
-
-    // 答题记录导出：无论是否选中日期都显示
-    const logRow = el('div', 'p-actions');
-    const expLog = el('button', 'btn btn-primary', '⤓ 导出答题记录（' + App.Log.count() + ' 条）');
-    expLog.onclick = () => downloadLog();
-    logRow.appendChild(expLog);
-    if (App.Log.count()) {
-      const clr = el('button', 'btn', '清空记录');
-      clr.style.color = '#FA5151';
-      clr.onclick = () => { if (confirm('清空全部答题记录？')) { App.Log.clear(); render(); } };
-      logRow.appendChild(clr);
-    }
-    body.appendChild(logRow);
 
     wrap.appendChild(head); wrap.appendChild(body);
     return wrap;

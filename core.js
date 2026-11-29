@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION = 'v1.22.0 · 2026-11-29';
+  const VERSION = 'v1.22.3 · 2026-11-29';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
   const LS_SET = 'kaoyanQuizSettings_v1';
@@ -248,6 +248,9 @@
       return Object.keys(this.data.questions).map((id) => ({
         id, total: this.data.questions[id].total, right: this.data.questions[id].right
       })).sort((a, b) => b.total - a.total);
+    },
+    removeDay(day) {
+      if (this.data.days[day]) { delete this.data.days[day]; this.save(); }
     },
     reset() { this.data = { days: {}, questions: {} }; this.save(); }
   };
