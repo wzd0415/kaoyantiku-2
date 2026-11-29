@@ -83,3 +83,9 @@ input,textarea{font-family:inherit;font-size:inherit;color:inherit}
 /* 标答区 */
 .std-box{background:var(--bg);border-radius:var(--r);padding:12px 14px;
   font-size:15px;line-height:1.75;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere}
+
+
+/* 关闭长按选词 / 长按搜索（输入框和答案区除外） */
+*{-webkit-touch-callout:none;-webkit-user-select:none;-moz-user-select:none;-ms-user-select:none;user-select:none}
+input,textarea,[contenteditable="true"],
+.std-box,.qtext{-webkit-touch-callout:default;-webkit-user-select:text;-moz-user-select:text;user-select:text}

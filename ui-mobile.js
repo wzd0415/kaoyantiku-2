@@ -6,6 +6,11 @@
   const { Bank, Stats, Settings, escapeHtml } = App;
 
   const CSS = `
+  /* JS 驱动的按下态：不依赖浏览器 :active */
+  .pressed{transform:scale(.96) !important;filter:brightness(.9) !important;transition:transform .06s,filter .06s}
+  .m-item.pressed,.m-chap.pressed,.m-nav button.pressed{background:#E8E8E8 !important;transform:none !important;filter:none !important}
+  .m-chev.pressed{background:#E8E8E8 !important;transform:none !important;filter:none !important}
+
   .m-app{height:100dvh;display:flex;flex-direction:column;background:#fff}
   .m-head{flex:0 0 auto;display:flex;align-items:center;gap:8px;background:#F7F7F7;
     border-bottom:.5px solid #E5E5E5;padding:0 16px;font-size:16px;font-weight:600;height:50px}
@@ -52,10 +57,11 @@
   .m-item .arr{color:#C7C7CC}
   .m-chev{display:inline-flex;align-items:center;justify-content:center;
     width:40px;height:44px;margin:-10px 0 -10px -10px;color:#B2B2B2;
-    transform:rotate(0deg);
-    transition:transform .28s cubic-bezier(.4,0,.2,1),background .15s,color .2s ease;border-radius:8px}
+    transition:background .15s,color .2s ease;border-radius:8px}
+  .m-chev svg{transition:transform .28s cubic-bezier(.4,0,.2,1)}
   .m-chev:active{background:#EFEFEF}
-  .m-chev.open{transform:rotate(180deg);color:#07C160}
+  .m-chev.open{color:#07C160}
+  .m-chev.open svg{transform:rotate(180deg)}
   .m-chaps{}
   .m-chap{display:flex;align-items:center;gap:10px;padding:13px 16px 13px 46px;border-bottom:1px solid #F5F5F5;
     font-size:15px;color:#333}
@@ -114,6 +120,11 @@
   .m-sheet-h{display:flex;align-items:center;padding:14px 16px;border-bottom:.5px solid #E5E5E5;font-weight:600}
   .m-sheet-h .x{margin-left:auto;color:#999;font-size:18px}
   .m-sheet-b{padding:16px;overflow-y:auto}
+  .m-sec2{font-size:12px;color:#07C160;font-weight:600;margin:16px 0 10px;padding-bottom:6px;border-bottom:.5px solid #E5E5E5}
+  .m-sec2:first-child{margin-top:0}
+  .m-sysrow{display:flex;align-items:center;gap:8px;font-size:14px;color:#333}
+  .m-dot{width:7px;height:7px;border-radius:50%;background:#D0D0D0;flex:0 0 auto}
+  .m-hint2{font-size:12px;color:#999;margin-top:6px;line-height:1.6}
   `;
 
   const state = {
@@ -165,7 +176,8 @@
 
   function openSettings() {
     const s = Settings.data;
-    openSheet('答题设置', (body, head) => {
+    openSheet('设置', (body, head) => {
+      body.appendChild(el('div', 'm-sec2', '答题设置'));
       const f1 = el('div', 'm-field');
       const label = el('label');
       label.appendChild(document.createTextNode('本轮题数 '));
@@ -204,36 +216,79 @@
       body.appendChild(f3);
 
 
-      const f5 = el('div', 'm-field');
+      body.appendChild(el('div', 'm-sec2', '系统设置'));
+
+      // 版本 + 更新
+      const vRow = el('div', 'm-field');
+      vRow.appendChild(el('label', '', '版本'));
+      const vLine = el('div', 'm-sysrow');
+      vLine.innerHTML = '<span style="flex:1">' + (App.VERSION || '') + '</span>';
+      const updBtn = el('button', 'btn', '刷新到最新版');
+      updBtn.style.padding = '4px 10px';
+      updBtn.style.fontSize = '12px';
+      updBtn.onclick = () => {
+        updBtn.disabled = true;
+        updBtn.textContent = '更新中…';
+        setTimeout(() => App.forceUpdate(), 150);
+      };
+      vLine.appendChild(updBtn);
+      vRow.appendChild(vLine);
+      body.appendChild(vRow);
+
+      // 判分模型
+      const mRow = el('div', 'm-field');
+      mRow.appendChild(el('label', '', '判分模型'));
+      const mLine = el('div', 'm-sysrow');
+      const mDot = el('span', 'm-dot');
+      const mText = el('span', '', '');
+      const paintM = () => {
+        const st = App.Semantic.status;
+        mText.textContent = st === 'ready' ? '语义判分已启用（23MB）'
+          : st === 'loading' ? '加载中…'
+          : st === 'failed' ? '加载失败，已回退字面判分' : '未启动';
+        mDot.style.background = st === 'ready' ? '#07C160' : (st === 'failed' ? '#FA5151' : '#D0D0D0');
+      };
+      paintM();
+      App.Semantic.onChange(paintM);
+      mLine.appendChild(mDot); mLine.appendChild(mText);
+      mRow.appendChild(mLine);
+      body.appendChild(mRow);
+
+      // 重排模型
+      const rRow = el('div', 'm-field');
+      rRow.appendChild(el('label', '', '增强判分（重排模型）'));
+      const rLine = el('div', 'm-sysrow');
       const rLabel = el('label', 'm-check');
       const rCb = document.createElement('input');
       rCb.type = 'checkbox'; rCb.checked = s.reranker === true;
+      const rDot = el('span', 'm-dot');
       const rState = el('span', '', '');
-      rState.style.marginLeft = '8px';
-      rState.style.fontSize = '12px';
-      rState.style.color = '#999';
-      const paint = () => {
+      const paintR = () => {
         const raw = App.Semantic.rerankStatus;
         const st = String(raw).split(':')[0];
         const pct = String(raw).includes(':') ? String(raw).split(':')[1] : '';
-        rState.textContent = st === 'ready' ? '已启用'
-          : st === 'loading' ? '加载中 ' + pct + '%'
-          : st === 'failed' ? '加载失败' : '未加载';
-        rState.style.color = st === 'ready' ? '#07C160' : (st === 'failed' ? '#FA5151' : '#999');
+        rState.textContent = st === 'ready' ? '已启用（266MB）'
+          : st === 'loading' ? '下载/加载 ' + pct + '%'
+          : st === 'failed' ? '加载失败' : '未启用';
+        rDot.style.background = st === 'ready' ? '#07C160' : (st === 'failed' ? '#FA5151' : '#D0D0D0');
       };
-      paint();
-      App.Semantic.onRerank(paint);
+      paintR();
+      App.Semantic.onRerank(paintR);
       rCb.onchange = () => {
         s.reranker = rCb.checked;
         Settings.save();
         if (rCb.checked) App.Semantic.initReranker();
-        paint();
+        paintR();
       };
       rLabel.appendChild(rCb);
-      rLabel.appendChild(document.createTextNode('启用重排模型'));
-      rLabel.appendChild(rState);
-      f5.appendChild(rLabel);
-      body.appendChild(f5);
+      rLabel.appendChild(document.createTextNode('开启'));
+      rLine.appendChild(rLabel);
+      rLine.appendChild(rDot);
+      rLine.appendChild(rState);
+      rRow.appendChild(rLine);
+      const rHint = el('div', 'm-hint2', '更准，首次需下 266MB；手机上明显变慢。');
+      rRow.appendChild(rHint);
+      body.appendChild(rRow);
 
       const ok = el('button', 'btn btn-primary', '完成');
       ok.style.width = '100%';
@@ -257,6 +312,7 @@
     rootEl.innerHTML = '';
     rootEl.appendChild(app);
     bindKeyboard(app);
+    bindPressFx();
 
     // 答题页：自动聚焦（点击进入本身是用户手势，允许弹键盘）
     if (state.screen === 'quiz' && !state.results[state.idx]) {
@@ -961,22 +1017,7 @@
     reset.onclick = () => { if (confirm('确定重置全部统计？')) { Stats.reset(); render(); } };
     wrap.appendChild(reset);
 
-    const ms = el('div', 'm-sec', App.Semantic.label());
-    ms.style.textAlign = 'center';
-    ms.style.background = 'transparent';
-    ms.style.color = App.Semantic.status === 'ready' ? '#07C160' : (App.Semantic.status === 'failed' ? '#FA5151' : '#999');
-    wrap.appendChild(ms);
 
-    const upd = el('button', 'btn m-btn-solo', '↻ 刷新到最新版');
-    upd.onclick = () => { App.forceUpdate(); };
-    wrap.appendChild(upd);
-
-    const ver = el('div', 'm-sec', (App.VERSION || '') + ' · 共 ' + Bank.questions().length + ' 题');
-    ver.style.textAlign = 'center';
-    ver.style.paddingTop = '20px';
-    ver.style.background = 'transparent';
-    ver.style.color = '#BBB';
-    wrap.appendChild(ver);
     return wrap;
   }
 
@@ -992,6 +1033,35 @@
   }
 
   /* ---------- 键盘 ---------- */
+  function bindPressFx() {
+    if (window.__pressFxBound) return;
+    window.__pressFxBound = true;
+
+    const SEL = '.btn,.send-btn,.m-item,.m-chap,.m-nav button,.m-chev,.m-head .act,.m-head .back,.m-chip';
+    let cur = null;
+
+    const on = (e) => {
+      const t = e.target;
+      if (!t || !t.closest) return;
+      const el = t.closest(SEL);
+      if (!el || el.disabled) return;
+      if (cur && cur !== el) cur.classList.remove('pressed');
+      cur = el;
+      el.classList.add('pressed');
+    };
+    const off = () => {
+      if (cur) { cur.classList.remove('pressed'); cur = null; }
+    };
+
+    document.addEventListener('touchstart', on, { passive: true });
+    document.addEventListener('touchend', () => setTimeout(off, 60), { passive: true });
+    document.addEventListener('touchcancel', off, { passive: true });
+    document.addEventListener('touchmove', off, { passive: true });   // 滑动即取消 */
+
+    document.addEventListener('mousedown', on);
+    document.addEventListener('mouseup', off);
+  }
+
   function bindKeyboard(app) {
     const vv = window.visualViewport;
     if (!vv) return;

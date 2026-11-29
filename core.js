@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION = 'v1.18.2 · 2026-11-29';
+  const VERSION = 'v1.21.1 · 2026-11-29';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
   const LS_SET = 'kaoyanQuizSettings_v1';
@@ -502,22 +502,62 @@
             }
           } catch (e) {}
         };
+        const gpuOk = (typeof navigator !== 'undefined' && navigator.gpu);
+        const tryLoad = async (device) => AutoModelForSequenceClassification.from_pretrained(
+          this.RERANK_MODEL, device ? { dtype: 'q8', device, progress_callback: onProg } : { dtype: 'q8', progress_callback: onProg });
+
         this.rerankTok = await AutoTokenizer.from_pretrained(this.RERANK_MODEL);
-        this.rerankModel = await AutoModelForSequenceClassification.from_pretrained(this.RERANK_MODEL, { dtype: 'q8', progress_callback: onProg });
+        if (gpuOk) {
+          try { this.rerankModel = await tryLoad('webgpu'); } catch (e) { this.rerankModel = null; }
+        }
+        if (!this.rerankModel) this.rerankModel = await tryLoad(null);
         this.notifyRerank('ready');
+
+        // ③ 预热：先跑一次，避免首次判分的额外开销
+        try {
+          const warm = this.rerankTok(['预热'], ['预热测试'], { padding: true, truncation: true, max_length: 32 });
+          await this.rerankModel(warm);
+        } catch (e) {}
       } catch (e) {
         this.notifyRerank('failed');
       }
     },
 
-    async rerankScore(answer, point) {
-      if (this.rerankStatus !== 'ready') return null;
+    rerankCache: new Map(),
+
+    /** 批量打分：points 一次前向（比逐条快 2~4 倍） */
+    async rerankBatch(answer, points) {
+      if (this.rerankStatus !== 'ready' || !points.length) return null;
+      const cacheKey = (pt) => answer.length + '|' + pt.length + '|' + plainText(answer).slice(0, 40) + '|' + plainText(pt).slice(0, 40);
+      const cached = points.map((pt) => this.rerankCache.get(cacheKey(pt)));
+      if (cached.every((v) => v != null)) return cached;
+
       try {
-        const inputs = this.rerankTok([answer], [point], { padding: true, truncation: true, max_length: 512 });
+        const qs = points.map(() => answer);
+        const inputs = this.rerankTok(qs, points, { padding: true, truncation: true, max_length: 256 });
         const out = await this.rerankModel(inputs);
-        const logit = out.logits.data[0];
-        return 1 / (1 + Math.exp(-logit));      // sigmoid → 0~1
-      } catch (e) { return null; }
+        const data = out.logits.data;
+        const res = points.map((pt, i) => {
+          const logit = data[i];
+          const s = 1 / (1 + Math.exp(-logit));
+          if (this.rerankCache.size < 800) this.rerankCache.set(cacheKey(pt), s);
+          return s;
+        });
+        return res;
+      } catch (e) {
+        // 批量失败 → 退回逐条
+        const out = [];
+        for (const pt of points) out.push(await this.rerankSingle(answer, pt));
+        return out;
+      }
+    },
+
+    async rerankSingle(answer, point) {
+      try {
+        const inputs = this.rerankTok([answer], [point], { padding: true, truncation: true, max_length: 256 });
+        const out = await this.rerankModel(inputs);
+        return 1 / (1 + Math.exp(-out.logits.data[0]));
+      } catch (e) { return 0; }
     },
 
     // 余弦校准：0.45 以下视作无关，0.82 以上视作同义
@@ -537,11 +577,28 @@
 
       // ① 有重排模型：逐要点成对打分（最准）
       if (this.rerankStatus === 'ready') {
-        const scores = [];
-        for (const p of points) {
-          const s = await this.rerankScore(answer, p);
-          scores.push(s == null ? 0 : s);
+        // 先用向量粗判，只把「说不准」的要点送重排
+        const ansVec0 = await this.embed(answer);
+        const cosList = [];
+        for (const pt of points) {
+          let c = 0;
+          try { c = this.cosine(ansVec0, await this.embed(pt)); } catch (e) { c = 0; }
+          cosList.push(c);
         }
+        const ambiguous = [];
+        const scores = cosList.map((c, i) => {
+          if (c >= 0.86) return 0.9;              // 明显对：不送重排
+          if (c <= 0.42) return Math.max(0, c - 0.1); // 明显错：不送重排
+          ambiguous.push(i);
+          return null;
+        });
+        if (ambiguous.length) {
+          const sub = ambiguous.map((i) => points[i]);
+          const got = await this.rerankBatch(answer, sub);
+          if (got) ambiguous.forEach((i, k) => { scores[i] = got[k]; });
+          else ambiguous.forEach((i) => { scores[i] = this.calib(cosList[i]); });
+        }
+        scores.forEach((s, i) => { if (s == null) scores[i] = this.calib(cosList[i]); });
         const rMean = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : 0;
         const rHit = scores.length ? scores.filter((s) => s >= 0.5).length / scores.length : 0;
 

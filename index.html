@@ -149,7 +149,8 @@
         }
       });
       App.Semantic.init();
-      if (App.Settings.data.reranker) setTimeout(function () { App.Semantic.initReranker(); }, 2000);
+      // 重排模型只在电脑上开机自动加载；手机上按需加载，避免启动卡顿
+      if (App.Settings.data.reranker && isPC()) setTimeout(function () { App.Semantic.initReranker(); }, 2000);
     }, 1200);
 
     var timer = null;

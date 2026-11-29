@@ -6,6 +6,10 @@
   const { Bank, Stats, Settings, escapeHtml } = App;
 
   const CSS = `
+  .pressed{background:#EFEFEF !important}
+  .pressed.p-submit{background:#059a4a !important}
+  .pressed.btn,.pressed.send-btn{transform:scale(.96) !important;filter:brightness(.9) !important}
+
   .p-app{display:grid;grid-template-columns:64px 300px minmax(0,1fr);height:100dvh;overflow:hidden;background:#fff}
   .p-rail{background:#F7F7F7;border-right:.5px solid #E5E5E5;display:flex;flex-direction:column;
     align-items:center;padding:12px 0;gap:4px}
@@ -37,9 +41,10 @@
   .p-item.on{background:#F2FBF5}
   .p-item .t{flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .p-item .s{font-size:12px;color:#999}
-  .p-chev{display:inline-flex;align-items:center;justify-content:center;width:18px;color:#B2B2B2;
-    transform:rotate(0deg);transition:transform .28s cubic-bezier(.4,0,.2,1),color .2s ease}
-  .p-chev.open{transform:rotate(180deg);color:#07C160}
+  .p-chev{display:inline-flex;align-items:center;justify-content:center;width:18px;color:#B2B2B2;transition:color .2s ease}
+  .p-chev svg{transition:transform .28s cubic-bezier(.4,0,.2,1)}
+  .p-chev.open{color:#07C160}
+  .p-chev.open svg{transform:rotate(180deg)}
   .p-chaps{}
   .p-chap{display:flex;align-items:center;gap:10px;padding:10px 16px 10px 42px;border-bottom:1px solid #F5F5F5;
     font-size:13px;color:#444;cursor:pointer}
@@ -112,6 +117,10 @@
   .p-textarea{width:100%;min-height:240px;padding:10px;border:.5px solid #E5E5E5;border-radius:6px;
     font-size:13px;line-height:1.7;resize:vertical;font-family:inherit}
   .p-hint{font-size:12px;color:#999;margin-top:8px;line-height:1.7}
+  .p-sec{font-size:12px;color:#07C160;font-weight:600;margin:18px 0 10px;padding-bottom:6px;border-bottom:.5px solid #E5E5E5}
+  .p-sec:first-child{margin-top:0}
+  .p-sysrow{display:flex;align-items:center;gap:8px;font-size:13px;color:#333}
+  .p-dot{width:7px;height:7px;border-radius:50%;background:#D0D0D0;flex:0 0 auto}
   `;
 
   const state = {
@@ -166,7 +175,8 @@
 
   function openSettings() {
     const s = Settings.data;
-    openModal('答题设置', (body) => {
+    openModal('设置', (body) => {
+      body.appendChild(el('div', 'p-sec', '答题设置'));
       const l1 = el('div', 'p-field');
       const label = el('label', '', '本轮题数');
       const val = el('b', '', String(s.count));
@@ -201,36 +211,81 @@
       l3.appendChild(cbLabel);
       body.appendChild(l3);
 
-      const l5 = el('div', 'p-field');
+      body.appendChild(el('div', 'p-sec', '系统设置'));
+
+      // 版本 + 更新
+      const vRow = el('div', 'p-field');
+      vRow.appendChild(el('label', '', '版本'));
+      const vLine = el('div', 'p-sysrow');
+      vLine.innerHTML = '<span>' + (App.VERSION || '') + '</span>';
+      const updBtn = el('button', 'btn', '↻ 刷新到最新版');
+      updBtn.style.padding = '4px 10px';
+      updBtn.style.fontSize = '12px';
+      updBtn.onclick = () => {
+        updBtn.disabled = true;
+        updBtn.textContent = '更新中…';
+        setTimeout(() => App.forceUpdate(), 150);
+      };
+      vLine.appendChild(updBtn);
+      vRow.appendChild(vLine);
+      body.appendChild(vRow);
+
+      // 判分模型状态
+      const mRow = el('div', 'p-field');
+      mRow.appendChild(el('label', '', '判分模型'));
+      const mLine = el('div', 'p-sysrow');
+      const mDot = el('span', 'p-dot');
+      const mText = el('span', '', '');
+      const paintM = () => {
+        const st = App.Semantic.status;
+        mText.textContent = st === 'ready' ? '语义判分已启用（23MB，已缓存）'
+          : st === 'loading' ? '加载中…'
+          : st === 'failed' ? '加载失败，已回退字面判分' : '未启动';
+        mDot.style.background = st === 'ready' ? '#07C160' : (st === 'failed' ? '#FA5151' : '#D0D0D0');
+      };
+      paintM();
+      App.Semantic.onChange(paintM);
+      mLine.appendChild(mDot); mLine.appendChild(mText);
+      mRow.appendChild(mLine);
+      body.appendChild(mRow);
+
+      // 重排模型
+      const rRow = el('div', 'p-field');
+      const rHead = el('label', '', '增强判分（重排模型）');
+      const rLine = el('div', 'p-sysrow');
       const rLabel = el('label', 'p-check');
       const rCb = document.createElement('input');
       rCb.type = 'checkbox'; rCb.checked = s.reranker === true;
+      const rDot = el('span', 'p-dot');
       const rState = el('span', '', '');
-      rState.style.marginLeft = '8px';
-      rState.style.fontSize = '12px';
-      rState.style.color = '#999';
-      const paint = () => {
+      const paintR = () => {
         const raw = App.Semantic.rerankStatus;
         const st = String(raw).split(':')[0];
         const pct = String(raw).includes(':') ? String(raw).split(':')[1] : '';
-        rState.textContent = st === 'ready' ? '已启用'
-          : st === 'loading' ? '加载中 ' + pct + '%（266MB）'
-          : st === 'failed' ? '加载失败（可重试）' : '未加载';
-        rState.style.color = st === 'ready' ? '#07C160' : (st === 'failed' ? '#FA5151' : '#999');
+        rState.textContent = st === 'ready' ? '已启用（266MB）'
+          : st === 'loading' ? '下载/加载 ' + pct + '%'
+          : st === 'failed' ? '加载失败' : '未启用';
+        rDot.style.background = st === 'ready' ? '#07C160' : (st === 'failed' ? '#FA5151' : '#D0D0D0');
       };
-      paint();
-      App.Semantic.onRerank(paint);
+      paintR();
+      App.Semantic.onRerank(paintR);
       rCb.onchange = () => {
         s.reranker = rCb.checked;
         Settings.save();
         if (rCb.checked) App.Semantic.initReranker();
-        paint();
+        paintR();
       };
       rLabel.appendChild(rCb);
-      rLabel.appendChild(document.createTextNode('启用重排模型（更准）'));
-      rLabel.appendChild(rState);
-      l5.appendChild(rLabel);
-      body.appendChild(l5);
+      rLabel.appendChild(document.createTextNode('开启'));
+      rLine.appendChild(rLabel);
+      rLine.appendChild(rDot);
+      rLine.appendChild(rState);
+      rRow.appendChild(rHead);
+      rRow.appendChild(rLine);
+      const rHint = el('div', 'p-hint', '开启后判分更准，首次需下载 266MB；手机上会明显变慢。');
+      rRow.appendChild(rHint);
+      body.appendChild(rRow);
+
     }, (foot) => {
       const ok = el('button', 'btn btn-primary', '完成');
       ok.onclick = () => { Settings.save(); closeModal(); render(); };
@@ -301,9 +356,32 @@
     rootEl.innerHTML = '';
     rootEl.appendChild(app);
     startTicker();
+    bindPressFxPC();
 
     const ta = document.getElementById('pInput');
     if (ta && state.tab === 'quiz' && state.quiz.length && !state.results[state.idx]) setTimeout(() => ta.focus(), 30);
+  }
+
+  function bindPressFxPC() {
+    if (window.__pressFxPCBound) return;
+    window.__pressFxPCBound = true;
+    const SEL = '.p-item,.p-chap,.btn,.send-btn,.p-submit,.p-rail button,.p-chev,.p-list-head .act,.p-chip';
+    let cur = null;
+    const on = (e) => {
+      const t = e.target;
+      if (!t || !t.closest) return;
+      const el = t.closest(SEL);
+      if (!el || el.disabled) return;
+      if (cur && cur !== el) cur.classList.remove('pressed');
+      cur = el;
+      el.classList.add('pressed');
+    };
+    const off = () => { if (cur) { cur.classList.remove('pressed'); cur = null; } };
+    document.addEventListener('mousedown', on);
+    document.addEventListener('mouseup', off);
+    document.addEventListener('touchstart', on, { passive: true });
+    document.addEventListener('touchend', () => setTimeout(off, 60), { passive: true });
+    document.addEventListener('touchmove', off, { passive: true });
   }
 
   function startTicker() {
@@ -356,35 +434,6 @@
     spacer.style.marginTop = 'auto';
     rail.appendChild(spacer);
 
-    const ms = el('div', '', App.Semantic.label());
-    ms.style.fontSize = '9px';
-    ms.style.lineHeight = '1.3';
-    ms.style.textAlign = 'center';
-    ms.style.padding = '0 4px 4px';
-    ms.style.color = App.Semantic.status === 'ready' ? '#07C160' : (App.Semantic.status === 'failed' ? '#FA5151' : '#BBB');
-    rail.appendChild(ms);
-
-    const ver = el('div', '', App.VERSION || '');
-    ver.style.fontSize = '9px';
-    ver.style.color = '#CCC';
-    ver.style.textAlign = 'center';
-    ver.style.padding = '0 4px 2px';
-    rail.appendChild(ver);
-
-    const upd = el('button', 'p-upd', '↻ 更新');
-    upd.title = '刷新到最新版（右键：深度重置）';
-    upd.onclick = function () {
-      if (upd.disabled) return;
-      upd.disabled = true;
-      upd.textContent = '更新中…';
-      upd.classList.add('busy');
-      setTimeout(function () { App.forceUpdate(); }, 150);
-    };
-    upd.oncontextmenu = function (e) {
-      e.preventDefault();
-      if (confirm('深度重置：清除页面缓存并重新下载？')) App.forceUpdate(true);
-    };
-    rail.appendChild(upd);
     return rail;
   }
 
