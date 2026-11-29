@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION = 'v1.21.3 · 2026-11-29';
+  const VERSION = 'v1.22.0 · 2026-11-29';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
   const LS_SET = 'kaoyanQuizSettings_v1';
@@ -301,10 +301,9 @@
       : 100 * (0.62 * hitRate + 0.22 * lit + 0.16 * keyCov);
     // 与语义判分保持同一套底线
     if (keyCov < 0.08) score = Math.min(score, 40);
-    if (lit < 0.10) score = Math.min(score, 50);
-    if (hit === 0 && lit < 0.25) score = Math.min(score, 30);
+    if (lit < 0.2) score = 0;                              // 字面重合太低 → 整题零分
     score = Math.round(Math.max(0, Math.min(100, score)));
-    return { score, pass: score >= 50, hitRate, literal: lit, engine: 'literal' };
+    return { score, pass: score > 0 && score >= 50, hitRate, literal: lit,iteral: lit, engine: 'literal' };
   }
 
   /* ---------- 判分：语义模型（可选，失败自动降级） ---------- */
@@ -606,11 +605,13 @@
         const lenRef = plainText(reference).length || 1;
         const lenFactor = Math.min(1, 0.55 + 0.45 * Math.sqrt(lenAns / lenRef));
 
+        const litR = literalCoverage(answer, reference);
         let score = 100 * (0.55 * rMean + 0.30 * rHit + 0.15 * keyCov) * lenFactor;
-        if (keyCov < 0.08) score = Math.min(score, 40);       // 关键词几乎没覆盖 → 不及格
+        if (keyCov < 0.08) score = Math.min(score, 40);
         if (rMean < 0.25) score = Math.min(score, 30);
+        if (litR < 0.2) score = 0;                             // 字面重合太低 → 整题零分
         score = Math.round(Math.max(0, Math.min(100, score)));
-        return { score, pass: score >= 50, hitRate: rHit, literal: keyCov, semantic: rMean, engine: 'rerank' };
+        return { score, pass: score > 0 && score >= 50, hitRate: rHit, literal: litR, keyCov, semantic: rMean, engine: 'rerank' };
       }
 
       // ② 无重排：向量 + 关键词
@@ -641,10 +642,11 @@
         : 0.50 * hitRate + 0.22 * calibMean + 0.13 * lit + 0.15 * keyCov;
       let score = 100 * base * lenFactor;
 
-      if (keyCov < 0.08) score = Math.min(score, 40);         // 关键词关卡
+      if (keyCov < 0.08) score = Math.min(score, 40);
       if (hitRate === 0 && lit < 0.15) score = Math.min(score, 25);
+      if (lit < 0.2) score = 0;                              // 字面重合太低 → 整题零分
       score = Math.round(Math.max(0, Math.min(100, score)));
-      return { score, pass: score >= 50, hitRate, literal: lit, keyCov, semantic: calibMean, engine: 'semantic' };
+      return { score, pass: score > 0 && score >= 50, hitRate, literal: lit, keyCov, semantic: calibMean, engine: 'semantic' };
     }
   };
 
