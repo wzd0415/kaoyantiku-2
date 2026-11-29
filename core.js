@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION = 'v1.34.6 · 2026-11-29';
+  const VERSION = 'v1.35.1 · 2026-11-29';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
   const LS_SET = 'kaoyanQuizSettings_v1';
@@ -286,6 +286,55 @@
     }
     parts = parts.map((x) => x.trim()).filter((x) => plainText(x).length >= 4);
     return parts.length ? parts : [t];
+  }
+
+  /**
+   * 解析人工关键词串
+   * 格式：模块1→步骤→步骤 | 模块2→步骤 | 模块3
+   * 约定：→ 表示先后顺序，| 分隔不同模块，数字/单位/术语原样保留
+   */
+  function parseKeys(str) {
+    const s = String(str || '').trim();
+    if (!s) return [];
+    return s.split(/[|｜]|／/).map((mod) =>
+      mod.split('→').map((x) => x.trim()).filter(Boolean)
+    ).filter((m) => m.length);
+  }
+
+  /** 关键词覆盖：返回命中率、顺序是否符合、未命中词 */
+  function keyCoverage(answer, keysStr) {
+    const modules = parseKeys(keysStr);
+    if (!modules.length) return null;
+    const a = plainText(answer);
+    let total = 0, hit = 0;
+    const missed = [];
+    let orderedOk = 0, orderedTotal = 0;
+
+    modules.forEach((steps) => {
+      const pos = [];
+      steps.forEach((step) => {
+        total += 1;
+        const term = plainText(step);
+        if (!term) { hit += 1; return; }
+        const idx = a.indexOf(term);
+        if (idx >= 0) { hit += 1; pos.push(idx); }
+        else missed.push(step);
+      });
+      if (steps.length > 1) {
+        orderedTotal += 1;
+        let ok = true;
+        for (let i = 1; i < pos.length; i++) if (pos[i] < pos[i - 1]) ok = false;
+        if (pos.length === steps.length && ok) orderedOk += 1;
+      }
+    });
+
+    return {
+      ratio: total ? hit / total : 0,
+      total, hit,
+      orderedRatio: orderedTotal ? orderedOk / orderedTotal : 1,
+      missed: missed.slice(0, 6),
+      modules: modules.length
+    };
   }
 
   /** 判分特征（只采集，不直接决定分数；用于后续拟合） */
@@ -620,10 +669,32 @@
       return Math.max(0, Math.min(1, v));
     },
 
-    async grade(answer, reference, type) {
+    async grade(answer, reference, type, keys) {
       const points = splitPoints(reference);
       const flat = plainText(answer).toLowerCase();
       const isTerm = type === '名词解释';
+
+      // ① 有人工关键词 → 直接以它为准（最高优先级）
+      const kc = keys ? keyCoverage(answer, keys) : null;
+      if (kc) {
+        let sem = 0;
+        try {
+          const av = await this.embed(answer);
+          let sum = 0;
+          for (const pt of points) sum += this.calib(this.cosine(av, await this.embed(pt)));
+          sem = points.length ? sum / points.length : 0;
+        } catch (e) { sem = 0; }
+        const lit = literalCoverage(answer, reference);
+
+        let s = 100 * (0.60 * kc.ratio + 0.20 * sem + 0.10 * Math.min(1, kc.hit / Math.max(1, kc.total) * 2) + 0.10 * lit);
+        s *= (0.85 + 0.15 * kc.orderedRatio);          // 顺序对得越多，稍微加分
+        if (isGibberish(answer)) s = 0;
+        else if (kc.ratio < 0.15) s = Math.min(s, 25);
+        else if (kc.ratio < 0.35) s = Math.min(s, 50);
+        s = Math.round(Math.max(0, Math.min(100, s)));
+        return { score: s, pass: s >= 50, hitRate: kc.ratio, literal: lit, keyCov: kc.ratio,
+                 semantic: sem, engine: 'keys', missed: kc.missed };
+      }
 
       // 关键词关卡（IDF 加权要点覆盖）
       if (!KeyPoints.idf) KeyPoints.prepare();
@@ -707,11 +778,11 @@
   };
 
   /* ---------- 统一判分入口 ---------- */
-  async function grade(answer, reference, type) {
+  async function grade(answer, reference, type, keys) {
     const ref = reference || '';
     Semantic.ensure();
     if (Semantic.status === 'ready') {
-      try { return await Semantic.grade(answer, ref, type); } catch (e) { /* 降级 */ }
+      try { return await Semantic.grade(answer, ref, type, keys); } catch (e) { /* 降级 */ }
     }
     return gradeLiteral(answer, ref, type);
   }
@@ -734,6 +805,7 @@
       if (chapterText) lines.push('章节：' + chapterText);
       lines.push('题型：' + (q.type || ''));
       lines.push('题目：' + (q.question || '').replace(/\n/g, ' '));
+      if (q.keys) lines.push('关键词：' + q.keys);
       const ans = (q.answer || '').replace(/\r/g, '');
       const ansLines = ans.split('\n');
       lines.push('答案：' + ansLines[0]);
@@ -784,6 +856,7 @@
 
       const afterQ = chunk.slice(chunk.indexOf(qM[0]) + qM[0].length);
       const beforeOrig = afterQ.split(/\n\s*原题\s*[:：]/)[0];
+      const keyM = beforeOrig.match(/关键词\s*[:：]\s*([^\n]*)/);
       const ansM = beforeOrig.match(/答案\s*[:：]([\s\S]*)$/);
       const answer = ansM ? ansM[1].replace(/^\s*\n/, '').trim() : '';
       const orig = /原题\s*[:：]\s*(是|1|true|yes|y|✓|√)/i.test(chunk);
@@ -793,6 +866,7 @@
         type: lastType || '名词解释',
         question: qM[1].trim(),
         answer: answer,
+        keys: keyM ? keyM[1].trim() : '',
         orig: orig
       });
     });
@@ -877,7 +951,9 @@
       const exist = target.find((q) => plainText(q.question) === plainText(p.question) && q.chapterId === loc.chapterId);
       if (exist) {
         if (mode === 'replace') { skipped += 1; return; }
-        exist.answer = p.answer;
+        if (p.answer) exist.answer = p.answer;
+        if (p.keys) exist.keys = p.keys;
+        if (p.keys) exist.keys = p.keys;
         exist.type = p.type || exist.type;
         exist.isOriginal = !!p.orig;
         updated += 1;
@@ -1158,7 +1234,7 @@
   window.App = {
     VERSION, forceUpdate, Bank, Stats, Settings, Semantic,
     grade, gradeSync, splitPoints, plainText, escapeHtml, shuffle,
-    pickRandom, buildExam, pickFresh, Recent, Log, buildLogText, buildTrainJsonl, KeyPoints, analyzeFeatures, fixChaptersOnce, exportVectors,
+    pickRandom, buildExam, pickFresh, Recent, Log, buildLogText, buildTrainJsonl, KeyPoints, analyzeFeatures, fixChaptersOnce, exportVectors, parseKeys, keyCoverage,
     buildDocText, buildDocFile, parseDocText, importQuestions,
     bigrams, literalCoverage
   };

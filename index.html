@@ -40,7 +40,8 @@
   function loadUI(pc) {
     return new Promise(function (resolve) {
       var s = document.createElement('script');
-      s.src = pc ? 'ui-pc.js' : 'ui-mobile.js';
+      var vq = '?v=' + (window.__KQ_VER || Date.now());
+      s.src = (pc ? 'ui-pc.js' : 'ui-mobile.js') + vq;
       s.onload = resolve;
       s.onerror = resolve;
       document.body.appendChild(s);

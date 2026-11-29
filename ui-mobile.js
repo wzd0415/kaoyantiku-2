@@ -951,6 +951,14 @@
     aIn.value = q.answer || '';
     f2.appendChild(aIn); wrap.appendChild(f2);
 
+    const fk = el('div', 'm-field');
+    fk.appendChild(el('label', '', '关键词（可选，用 ｜ 分模块、→ 表顺序）'));
+    const kIn = document.createElement('textarea');
+    kIn.style.minHeight = '64px';
+    kIn.placeholder = '模块→步骤 | 模块';
+    kIn.value = q.keys || '';
+    fk.appendChild(kIn); wrap.appendChild(fk);
+
     const f3 = el('div', 'm-field');
     f3.appendChild(el('label', '', '题型'));
     const tSel = document.createElement('select');
@@ -987,7 +995,7 @@
       const [sid, cid] = cSel.value.split('|');
       Bank.upsert({
         id: q.id, subjectId: sid, chapterId: cid, type: tSel.value,
-        question: qIn.value.trim(), answer: aIn.value.trim(), isOriginal: cb.checked
+        question: qIn.value.trim(), answer: aIn.value.trim(), keys: kIn.value.trim(), isOriginal: cb.checked
       });
       state.screen = 'list'; state.editing = null; render();
     };
