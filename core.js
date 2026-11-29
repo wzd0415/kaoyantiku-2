@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION = 'v1.24.1 · 2026-11-29';
+  const VERSION = 'v1.28.1 · 2026-11-29';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
   const LS_SET = 'kaoyanQuizSettings_v1';

@@ -19,15 +19,22 @@
   .m-timer{font-size:14px;font-weight:400;color:#07C160;font-variant-numeric:tabular-nums;margin-left:10px}
   .m-head .act{margin-left:auto;font-size:14px;font-weight:400;color:#07C160;padding:4px 8px;
     border-radius:6px;transition:background .15s,transform .1s}
-  .m-head .act:active{background:#E9F8F0;transform:scale(.96)}
+  .m-head .act:active{background:#C4E9D4;transform:scale(.96)}
   .m-head .act + .act{margin-left:6px}
   .m-body{flex:1 1 auto;min-height:0;overflow-y:auto;background:#fff;contain:layout paint}
   .m-nav{flex:0 0 auto;display:flex;background:#F7F7F7;border-top:.5px solid #E5E5E5;
-    padding-bottom:env(safe-area-inset-bottom);height:50px}
-  .m-nav button{flex:1;display:flex;align-items:center;justify-content:center;font-size:15px;color:#7A7A7A;
-    transition:color .15s,background .15s}
-  .m-nav button:active{background:#EDEDED}
-  .m-nav button.on:active{background:#E9F8F0}
+    padding-bottom:env(safe-area-inset-bottom);height:56px}
+  .m-nav button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    font-size:11px;color:#7A7A7A;transition:color .15s,background .15s;background:transparent}
+  .m-nav button svg{display:block}
+  .m-nav .ico{display:flex;align-items:center;justify-content:center;color:#8A8A8A;
+    transition:color .18s;--fo:0}
+  .m-nav .ico svg{transition:fill-opacity .18s ease}
+  .m-nav button.on .ico{color:#07C160;--fo:1}
+  .m-nav button.on{color:#07C160;background:transparent}
+  .m-nav button:active .ico{color:#6B6B6B}
+  .m-nav button.on:active .ico{color:#059a4a}
+  .m-nav button.on:active{background:#C4E9D4}
   .m-nav button.on{color:#07C160}
   .m-result-head{display:flex;align-items:baseline;gap:10px;margin:6px 0 14px}
   .m-result-head .num{font-size:40px;font-weight:700}
@@ -44,7 +51,7 @@
   .m-result-row .s{font-weight:600}
   .m-result-row .s.ok{color:#07C160}
   .m-result-row .s.bad{color:#FA5151}
-  .std-box.own{background:#F7FBF8;border-left:3px solid #07C160}
+  .std-box.own{background:#DCF0E6;border-left:3px solid #07C160}
   .m-app.in-session .m-nav{display:none}
   .m-app.in-session .m-composer{display:flex}
   .m-composer{display:none;flex:0 0 auto;align-items:flex-end;gap:8px;
@@ -56,7 +63,7 @@
   .m-item .s{font-size:13px;color:#999;margin-top:2px}
   .m-item .arr{color:#C7C7CC}
   .m-chev{display:inline-flex;align-items:center;justify-content:center;
-    width:40px;height:44px;margin:-10px 0 -10px -10px;color:#B2B2B2;
+    width:52px;height:56px;margin:-14px 0 -14px -14px;color:#B2B2B2;
     transition:background .15s,color .2s ease;border-radius:8px}
   .m-chev svg{transition:transform .28s cubic-bezier(.4,0,.2,1)}
   .m-chev:active{background:#EFEFEF}
@@ -377,10 +384,23 @@
     return h;
   }
 
+  const ICON_PATHS = {
+    quiz: '<path d="M3.2 20.8l.9-3.8L16.5 4.6a2 2 0 012.8 0l.2.2a2 2 0 010 2.8L7 20 3.2 20.8z"/>',
+    recite: '<path d="M12 5.2C6.6 5.2 2.7 10.4 1.7 11.6a1 1 0 000 1.3C2.7 14.1 6.6 19.3 12 19.3s9.3-5.2 10.3-6.4a1 1 0 000-1.3C21.3 10.4 17.4 5.2 12 5.2zm0 10.6a3.4 3.4 0 110-6.8 3.4 3.4 0 010 6.8z"/>',
+    bank: '<path d="M6 3.4h8.2A3.4 3.4 0 0117.6 6.8v13.8H9.4a3.4 3.4 0 01-3.4-3.4V3.4z"/>',
+    stats: '<path d="M4.6 10.6h3.1V20H4.6zM10.4 4.2h3.1V20h-3.1zM16.2 12.8h3.1V20h-3.1z"/>'
+  };
+  function icon(k, size) {
+    return '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" aria-hidden="true" ' +
+      'style="fill:currentColor;fill-opacity:var(--fo,0);stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round">' +
+      ICON_PATHS[k] + '</svg>';
+  }
+
   function renderNav() {
     const nav = el('div', 'm-nav');
     [['quiz', '答题'], ['recite', '背题'], ['bank', '题库'], ['stats', '统计']].forEach(([k, label]) => {
-      const b = el('button', state.tab === k ? 'on' : '', label);
+      const b = el('button', state.tab === k ? 'on' : '');
+      b.innerHTML = '<span class="ico">' + icon(k, 24) + '</span><span class="lb">' + label + '</span>';
       b.onclick = () => {
         if (k !== state.tab) {
           state.quiz = []; state.results = []; state.idx = 0; state.answers = {};
@@ -695,7 +715,7 @@
       const row = el('div', 'm-item');
       row.innerHTML =
         '<span class="m-chev' + (open ? ' open' : '') + '">' +
-        '<svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>' +
+        '<svg viewBox="0 0 24 24" width="20" height="20"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>' +
         '</span>' +
         '<div class="t">' + escapeHtml(g.name) +
         '<div class="s">' + g.chapters.length + ' 章 · ' + total + ' 题</div></div><div class="arr">›</div>';

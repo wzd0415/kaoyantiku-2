@@ -12,15 +12,22 @@
 
   .p-app{display:grid;grid-template-columns:64px 300px minmax(0,1fr);height:100dvh;overflow:hidden;background:#fff}
   .p-rail{background:#F7F7F7;border-right:.5px solid #E5E5E5;display:flex;flex-direction:column;
-    align-items:center;padding:12px 0;gap:4px}
-  .p-rail button{width:48px;padding:10px 0;border-radius:6px;color:#7A7A7A;font-size:11px}
+    align-items:center;padding:14px 0;gap:clamp(28px, 8.2vh, 92px);overflow-y:auto}
+  .p-rail button{width:52px;padding:8px 0 6px;border-radius:8px;color:#7A7A7A;font-size:11px;line-height:1.3;
+    display:flex;flex-direction:column;align-items:center;gap:3px}
+  .p-rail button svg{display:block}
   .p-rail button{transition:background .15s,color .15s}
   .p-rail button:hover{background:#EFEFEF}
-  .p-rail button.on{color:#07C160;background:#F2FBF5}
+  .p-rail button.on{color:#07C160;background:transparent;font-weight:600}
+  .p-rail .ico{display:flex;align-items:center;justify-content:center;color:#8A8A8A;
+    transition:color .18s;--fo:0}
+  .p-rail .ico svg{transition:fill-opacity .18s ease}
+  .p-rail button.on .ico{color:#07C160;--fo:1}
+  .p-rail .lb{font-size:11px}
   .p-rail .p-upd{width:52px;font-size:10px;color:#07C160;padding:6px 0;border-radius:6px;
     transition:background .15s,transform .1s,opacity .15s;user-select:none}
-  .p-rail .p-upd:hover{background:#E9F8F0}
-  .p-rail .p-upd:active{transform:scale(.94);background:#DCF3E6}
+  .p-rail .p-upd:hover{background:#C4E9D4}
+  .p-rail .p-upd:active{transform:scale(.94);background:#B4E2C9}
   .p-rail .p-upd.busy{color:#06AD56;opacity:.85;cursor:default}
   .p-rail .p-upd:disabled{cursor:default}
   .p-list{border-right:.5px solid #E5E5E5;display:flex;flex-direction:column;min-height:0;height:100%}
@@ -35,7 +42,7 @@
     border-bottom:1px solid #E5E5E5;transition:background .15s,transform .1s;user-select:none}
   .p-submit:hover{background:#06AD56}
   .p-submit:active{background:#059a4a;transform:scale(.995)}
-  .p-submit.busy{background:#9EDFB8;cursor:default}
+  .p-submit.busy{background:#74C596;cursor:default}
   .p-submit.gray{background:#F2F2F2;color:#333;border-top:.5px solid #E5E5E5}
   .p-submit.gray:hover{background:#EAEAEA}
   .p-submit.gray:active{background:#E2E2E2;transform:scale(.995)}
@@ -43,10 +50,14 @@
 
   .p-item{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #F2F2F2;cursor:pointer}
   .p-item:hover{background:#F5F5F5}
-  .p-item.on{background:#F2FBF5}
+  .p-item.on{background:#07C160;color:#fff;border-radius:0}
+  .p-item.on .s{color:rgba(255,255,255,.82)}
+  .p-item.on:hover{background:#06AD56}
+  .p-item.on .p-chev{color:#fff}
   .p-item .t{flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .p-item .s{font-size:12px;color:#999}
-  .p-chev{display:inline-flex;align-items:center;justify-content:center;width:18px;color:#B2B2B2;transition:color .2s ease}
+  .p-chev{display:inline-flex;align-items:center;justify-content:center;
+    width:34px;height:34px;margin:-8px 0 -8px -8px;border-radius:8px;color:#B2B2B2;transition:color .2s ease}
   .p-chev svg{transition:transform .28s cubic-bezier(.4,0,.2,1)}
   .p-chev.open{color:#07C160}
   .p-chev.open svg{transform:rotate(180deg)}
@@ -470,10 +481,23 @@
     }, 300);
   }
 
+  const ICON_PATHS = {
+    quiz: '<path d="M3.2 20.8l.9-3.8L16.5 4.6a2 2 0 012.8 0l.2.2a2 2 0 010 2.8L7 20 3.2 20.8z"/>',
+    recite: '<path d="M12 5.2C6.6 5.2 2.7 10.4 1.7 11.6a1 1 0 000 1.3C2.7 14.1 6.6 19.3 12 19.3s9.3-5.2 10.3-6.4a1 1 0 000-1.3C21.3 10.4 17.4 5.2 12 5.2zm0 10.6a3.4 3.4 0 110-6.8 3.4 3.4 0 010 6.8z"/>',
+    bank: '<path d="M6 3.4h8.2A3.4 3.4 0 0117.6 6.8v13.8H9.4a3.4 3.4 0 01-3.4-3.4V3.4z"/>',
+    stats: '<path d="M4.6 10.6h3.1V20H4.6zM10.4 4.2h3.1V20h-3.1zM16.2 12.8h3.1V20h-3.1z"/>'
+  };
+  function icon(k, size) {
+    return '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" aria-hidden="true" ' +
+      'style="fill:currentColor;fill-opacity:var(--fo,0);stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round">' +
+      ICON_PATHS[k] + '</svg>';
+  }
+
   function renderRail() {
     const rail = el('nav', 'p-rail');
     [['quiz', '答题'], ['recite', '背题'], ['bank', '题库'], ['stats', '统计']].forEach(([k, label]) => {
-      const b = el('button', state.tab === k ? 'on' : '', label);
+      const b = el('button', state.tab === k ? 'on' : '');
+      b.innerHTML = '<span class="ico">' + icon(k, 22) + '</span><span class="lb">' + label + '</span>';
       b.onclick = () => {
         if (k !== state.tab) {
           state.quiz = []; state.results = []; state.idx = 0; state.finished = false; state.answers = {};
@@ -564,7 +588,7 @@
         const row = el('div', 'p-item');
         row.innerHTML =
           '<span class="p-chev' + (open ? ' open' : '') + '">' +
-          '<svg viewBox="0 0 24 24" width="14" height="14"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>' +
+          '<svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>' +
           '</span>' +
           '<div class="t">' + escapeHtml(g.name) + '<div class="s">' + g.chapters.length +
           ' 章 · ' + total + ' 题</div></div>';
