@@ -58,7 +58,7 @@
   .p-item .s{font-size:12px;color:#999}
   .p-chev{display:inline-flex;align-items:center;justify-content:center;
     width:34px;height:34px;margin:-8px 0 -8px -8px;border-radius:8px;color:#B2B2B2;transition:color .2s ease}
-  .p-chev svg{transition:transform .28s cubic-bezier(.4,0,.2,1)}
+  .p-chev svg{transition:transform .28s cubic-bezier(.4,0,.2,1);will-change:transform;transform-origin:50% 50%;backface-visibility:hidden}
   .p-chev.open{color:#07C160}
   .p-chev.open svg{transform:rotate(180deg)}
   .p-chaps{}
@@ -595,35 +595,34 @@
 
         row.onclick = (e) => {
           if (e.target.closest('.p-chev')) {
-            e.stopPropagation();
-            const chev = row.querySelector('.p-chev');
-            const has = row.nextElementSibling && row.nextElementSibling.classList.contains('p-chaps');
+          e.stopPropagation();
+          if (window.__expandLock) return;                 // 连点保护
+          window.__expandLock = true;
+          setTimeout(function () { window.__expandLock = false; }, 100);
 
-            // 先关掉其它已展开的
-            body.querySelectorAll('.p-chaps').forEach(function (other) {
-              if (other !== row.nextElementSibling) {
-                const prevChev = other.previousElementSibling && other.previousElementSibling.querySelector('.p-chev');
-                if (prevChev) prevChev.classList.remove('open');
-                other.remove();
-              }
-            });
+          const chev = row.querySelector('.p-chev');
+          const next = row.nextElementSibling;
+          const wantOpen = !(next && next.classList.contains('p-chaps'));
 
-            if (has) {
-              const box = row.nextElementSibling;
-              chev.classList.remove('open');
-              state.expanded = null;
-              tweenHeight(box, box.offsetHeight, 0, 240, function () { box.remove(); });
-            } else {
-              const nb = buildChapterBox(g);
-              row.after(nb);
-              chev.classList.add('open');
-              state.expanded = g.key;
-              // 先量真实高度；量不到（刚插入未布局）就直接显示，不做动画
-              const h = nb.scrollHeight || nb.offsetHeight || nb.getBoundingClientRect().height;
-              if (h > 0) tweenHeight(nb, 0, h, 280);
-            }
-            return;
+          // 先清空所有面板，杜绝叠层
+          wrap.querySelectorAll('.p-chaps').forEach(function (other) {
+            const pcv = other.previousElementSibling && other.previousElementSibling.querySelector('.p-chev');
+            if (pcv) pcv.classList.remove('open');
+            other.remove();
+          });
+
+          if (wantOpen) {
+            const nb = buildChapterBox(g);
+            row.after(nb);
+            chev.classList.add('open');
+            state.expanded = g.key;
+            const h = nb.scrollHeight || nb.offsetHeight || nb.getBoundingClientRect().height;
+            if (h > 0) tweenHeight(nb, 0, h, 280);
+          } else {
+            state.expanded = null;
           }
+          return;
+        }
           state.tab === 'quiz' ? startQuiz(ids) : startRecite(ids);
         };
         body.appendChild(row);
@@ -1069,6 +1068,9 @@
     chapCountCache.set(sig, n);
     return n;
   }
+
+
+  let expandLock = false;   // 动画期间忽略连点，防止卡层
 
   function buildChapterBox(g) {
     const box = el('div', 'p-chaps');

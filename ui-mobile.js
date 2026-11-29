@@ -62,11 +62,10 @@
   .m-item .t{flex:1;min-width:0;font-size:16px}
   .m-item .s{font-size:13px;color:#999;margin-top:2px}
   .m-item .arr{color:#C7C7CC}
-  .m-chev{display:inline-flex;align-items:center;justify-content:center;
+  .m-chev{display:inline-flex;align-items:center;justify-content:center;background:transparent;
     width:52px;height:56px;margin:-14px 0 -14px -14px;color:#B2B2B2;
     transition:background .15s,color .2s ease;border-radius:8px}
-  .m-chev svg{transition:transform .28s cubic-bezier(.4,0,.2,1)}
-  .m-chev:active{background:#EFEFEF}
+  .m-chev svg{transition:transform .28s cubic-bezier(.4,0,.2,1);will-change:transform;transform-origin:50% 50%;backface-visibility:hidden}
   .m-chev.open{color:#07C160}
   .m-chev.open svg{transform:rotate(180deg)}
   .m-chaps{}
@@ -627,6 +626,9 @@
     return n;
   }
 
+
+  let expandLock = false;
+
   function buildChapterBoxM(g, onPick) {
     const box = el('div', 'm-chaps');
     let html = '';
@@ -723,29 +725,30 @@
       row.onclick = (e) => {
         if (e.target.closest('.m-chev')) {
           e.stopPropagation();
-          const chev = row.querySelector('.m-chev');
-          const has = row.nextElementSibling && row.nextElementSibling.classList.contains('m-chaps');
+          if (window.__expandLock) return;                 // 连点保护
+          window.__expandLock = true;
+          setTimeout(function () { window.__expandLock = false; }, 100);
 
+          const chev = row.querySelector('.m-chev');
+          const next = row.nextElementSibling;
+          const wantOpen = !(next && next.classList.contains('m-chaps'));
+
+          // 先清空所有面板，杜绝叠层
           wrap.querySelectorAll('.m-chaps').forEach(function (other) {
-            if (other !== row.nextElementSibling) {
-              const prevChev = other.previousElementSibling && other.previousElementSibling.querySelector('.m-chev');
-              if (prevChev) prevChev.classList.remove('open');
-              other.remove();
-            }
+            const pcv = other.previousElementSibling && other.previousElementSibling.querySelector('.m-chev');
+            if (pcv) pcv.classList.remove('open');
+            other.remove();
           });
 
-          if (has) {
-            const box = row.nextElementSibling;
-            chev.classList.remove('open');
-            state.expanded = null;
-            tweenHeight(box, box.offsetHeight, 0, 240, function () { box.remove(); });
-          } else {
+          if (wantOpen) {
             const nb = buildChapterBoxM(g, onPick);
             row.after(nb);
             chev.classList.add('open');
             state.expanded = g.key;
             const h = nb.scrollHeight || nb.offsetHeight || nb.getBoundingClientRect().height;
             if (h > 0) tweenHeight(nb, 0, h, 280);
+          } else {
+            state.expanded = null;
           }
           return;
         }
