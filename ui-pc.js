@@ -333,14 +333,20 @@
         closeModal(); render();
       };
 
-      const foot = document.querySelector('.p-modal-f');
-      const add = el('button', 'btn btn-primary', '导入（追加）');
-      add.onclick = () => doImport('append');
-      const rep = el('button', 'btn', '导入（覆盖）');
-      rep.style.color = '#FA5151';
-      rep.onclick = () => { if (confirm('覆盖会先清空现有题库，确定？')) doImport('replace'); };
-      foot.appendChild(rep); foot.appendChild(add);
-    }, () => {});
+      window.__dataImport = doImport;
+    }, (foot) => {
+      const makeBtn = (label, mode, danger) => {
+        const b = el('button', 'btn' + (danger ? '' : ' btn-primary'), label);
+        if (danger) b.style.color = '#FA5151';
+        b.onclick = () => {
+          if (mode === 'replace' && !confirm('覆盖会先清空现有题库，确定？')) return;
+          window.__dataImport && window.__dataImport(mode);
+        };
+        return b;
+      };
+      foot.appendChild(makeBtn('导入（覆盖）', 'replace', true));
+      foot.appendChild(makeBtn('导入（追加）', 'append', false));
+    });
   }
 
   /* ---------------- 渲染 ---------------- */
