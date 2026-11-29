@@ -439,6 +439,7 @@
     startTicker();
     bindPressFxPC();
     bindSpaceNext();
+    bindReciteKeys();
     hardenInputs(app);
 
     const ta = document.getElementById('pInput');
@@ -468,6 +469,35 @@
         else { state.finished = true; state.expanded = null; render(); }
       } else {
         last = now;
+      }
+    });
+  }
+
+  // 背题模式键盘：空格 显示/收起答案；← → 上一题/下一题
+  function bindReciteKeys() {
+    if (window.__pcReciteKeys) return;
+    window.__pcReciteKeys = true;
+    document.addEventListener('keydown', function (e) {
+      const tag = (e.target && e.target.tagName) || '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target && e.target.isContentEditable)) return;
+      if (e.isComposing) return;
+      if (state.tab !== 'recite' || !state.recite.length) return;
+
+      if (e.key === ' ' || e.code === 'Space') {
+        e.preventDefault();
+        state.rShow = !state.rShow;
+        render();
+        return;
+      }
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        if (state.rIdx < state.recite.length - 1) { state.rIdx += 1; state.rShow = false; render(); }
+        return;
+      }
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        if (state.rIdx > 0) { state.rIdx -= 1; state.rShow = false; render(); }
+        return;
       }
     });
   }
@@ -1153,7 +1183,7 @@
     m.appendChild(el('span', 'badge green', q.type || ''));
     const ch = Bank.chapterName(q.chapterId);
     if (ch.name) m.appendChild(el('span', 'badge', ch.name));
-    if (q.isOriginal) m.appendChild(el('span', 'badge', '原题'));
+    if (q.isOriginal) m.appendChild(el('span', 'badge orig', '原题'));
     return m;
   }
 

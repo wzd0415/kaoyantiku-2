@@ -522,7 +522,7 @@
     m.appendChild(el('span', 'badge green', q.type || ''));
     const ch = Bank.chapterName(q.chapterId);
     if (ch.name) m.appendChild(el('span', 'badge', ch.name));
-    if (q.isOriginal) m.appendChild(el('span', 'badge', '原题'));
+    if (q.isOriginal) m.appendChild(el('span', 'badge orig', '原题'));
     return m;
   }
 

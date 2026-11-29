@@ -88,3 +88,6 @@ input,textarea{font-family:inherit;font-size:inherit;color:inherit}
 *{-webkit-touch-callout:none;-webkit-user-select:none;-moz-user-select:none;-ms-user-select:none;user-select:none}
 input,textarea,[contenteditable="true"],
 .std-box,.qtext{-webkit-touch-callout:default;-webkit-user-select:text;-moz-user-select:text;user-select:text}
+
+/* 原题标记：绿色实心 */
+.badge.orig{background:#07C160;color:#fff;font-weight:600}

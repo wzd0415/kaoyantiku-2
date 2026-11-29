@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION = 'v1.36.1 · 2026-11-29';
+  const VERSION = 'v1.36.4 · 2026-11-29';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
   const LS_SET = 'kaoyanQuizSettings_v1';
@@ -953,7 +953,6 @@
         if (mode === 'replace') { skipped += 1; return; }
         if (p.answer) exist.answer = p.answer;
         if (p.keys) exist.keys = p.keys;
-        if (p.keys) exist.keys = p.keys;
         exist.type = p.type || exist.type;
         exist.isOriginal = !!p.orig;
         updated += 1;
@@ -967,6 +966,7 @@
         type: p.type || '名词解释',
         question: p.question,
         answer: p.answer,
+        keys: p.keys || '',
         isOriginal: !!p.orig
       });
       seen.add(key);
