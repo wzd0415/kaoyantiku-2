@@ -112,6 +112,7 @@
     try { App.Stats.load(); } catch (e) {}
     try { App.Settings.load(); } catch (e) {}
     if (App.Log && App.Log.load) { try { App.Log.load(); } catch (e) {} }
+    if (App.Recent && App.Recent.load) { try { App.Recent.load(); } catch (e) {} }
     needBank = !App.Bank.questions().length;
 
     await loadUI(isPC());

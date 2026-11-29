@@ -406,6 +406,8 @@
           state.recite = []; state.rIdx = 0; state.rShow = false;
         }
         state.tab = k; state.screen = 'list'; state.expanded = null; state.resetScroll = true;
+        state.keyword = '';        // 切走后搜索词清空
+        state.editing = null;
         render();
       };
       nav.appendChild(b);
@@ -440,7 +442,7 @@
     state.startedAt = Date.now(); state.elapsed = 0;
     const pool = Bank.pool(ids, Settings.data);
     if (!pool.length) { alert('该条件下暂无题目'); return; }
-    state.quiz = App.shuffle(pool).slice(0, Math.min(Settings.data.count, pool.length));
+    state.quiz = App.pickFresh(pool, Math.min(Settings.data.count, pool.length));
     state.idx = 0; state.results = [];
     state.screen = 'quiz';
     pushScreen('quiz');
@@ -681,7 +683,7 @@
     state.expanded = null;
     const pool = Bank.pool(ids, Settings.data);
     if (!pool.length) { alert('该条件下暂无题目'); return; }
-    state.recite = App.shuffle(pool).slice(0, Math.min(Settings.data.count, pool.length));
+    state.recite = App.pickFresh(pool, Math.min(Settings.data.count, pool.length));
     state.rIdx = 0; state.rShow = false;
     state.screen = 'recite';
     pushScreen('recite');
@@ -982,6 +984,26 @@
     hint.style.padding = '10px 0';
     hint.style.background = 'transparent';
     wrap.appendChild(hint);
+
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = '.doc,.txt,.html,.htm,.md';
+    fileInput.style.display = 'none';
+    fileInput.onchange = () => {
+      const f = fileInput.files && fileInput.files[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        ta.value = String(reader.result || '');
+        const n = App.parseDocText(ta.value).length;
+        hint.textContent = '已读取「' + f.name + '」，解析到 ' + n + ' 题';
+      };
+      reader.readAsText(f, 'utf-8');
+    };
+    wrap.appendChild(fileInput);
+    const pick = el('button', 'btn btn-primary m-btn-solo', '📂 选择文件导入');
+    pick.onclick = () => fileInput.click();
+    wrap.appendChild(pick);
 
     const row1 = el('div', 'm-actions');
     const exp = el('button', 'btn', '导出当前题库');

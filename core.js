@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION = 'v1.28.5 · 2026-11-29';
+  const VERSION = 'v1.30.0 · 2026-11-29';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
   const LS_SET = 'kaoyanQuizSettings_v1';
@@ -922,6 +922,41 @@
     return lines.join('\n');
   }
 
+  /* ---------- 抽题记忆：避免连续抽到同一批 ---------- */
+  const LS_RECENT = 'kaoyanRecent_v1';
+  const Recent = {
+    ids: [],
+    load() {
+      try {
+        const raw = localStorage.getItem(LS_RECENT);
+        this.ids = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(this.ids)) this.ids = [];
+      } catch (e) { this.ids = []; }
+      return this.ids;
+    },
+    save() { try { localStorage.setItem(LS_RECENT, JSON.stringify(this.ids.slice(-300))); } catch (e) {} },
+    add(list) {
+      list.forEach((q) => {
+        this.ids = this.ids.filter((id) => id !== q.id);
+        this.ids.push(q.id);
+      });
+      this.save();
+    },
+    clear() { this.ids = []; this.save(); }
+  };
+
+  /** 优先抽「最近没做过」的题，做过的排后面 */
+  function pickFresh(pool, count) {
+    const n = Math.min(count || 5, pool.length);
+    const recent = new Set(Recent.ids);
+    const fresh = [], used = [];
+    shuffle(pool).forEach((q) => { (recent.has(q.id) ? used : fresh).push(q); });
+    const out = fresh.slice(0, n);
+    if (out.length < n) out.push.apply(out, used.slice(0, n - out.length));
+    Recent.add(out);
+    return out;
+  }
+
   /* ---------- 抽题 / 组卷 ---------- */
   function pickRandom(opt, count) {
     const o = opt || {};
@@ -930,7 +965,7 @@
       if (o.type && o.type !== 'all' && q.type !== o.type) return false;
       return true;
     });
-    return shuffle(pool).slice(0, Math.min(count || 5, pool.length));
+    return pickFresh(pool, count || 5);
   }
 
   function buildExam() {
@@ -938,7 +973,7 @@
     const out = [];
     Object.keys(spec).forEach((type) => {
       const pool = Bank.questions().filter((q) => q.type === type);
-      out.push.apply(out, shuffle(pool).slice(0, Math.min(spec[type], pool.length)));
+      out.push.apply(out, pickFresh(pool, spec[type]));
     });
     return out;
   }
@@ -946,7 +981,7 @@
   window.App = {
     VERSION, forceUpdate, Bank, Stats, Settings, Semantic,
     grade, gradeSync, splitPoints, plainText, escapeHtml, shuffle,
-    pickRandom, buildExam, Log, buildLogText, KeyPoints,
+    pickRandom, buildExam, pickFresh, Recent, Log, buildLogText, KeyPoints,
     buildDocText, buildDocFile, parseDocText, importQuestions,
     bigrams, literalCoverage
   };

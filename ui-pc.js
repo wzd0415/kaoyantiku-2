@@ -319,6 +319,26 @@
         '格式与之前一致：每段以「章节：」「题型：」「题目：」「答案：」开头，答案可多行，原题额外一行「原题：是」；题目之间用空行分隔。');
       body.appendChild(hint);
 
+      // 选择文件导入（.doc/.txt/.html）
+      const fileInput = document.createElement('input');
+      fileInput.type = 'file';
+      fileInput.accept = '.doc,.txt,.html,.htm,.md';
+      fileInput.style.display = 'none';
+      fileInput.onchange = () => {
+        const f = fileInput.files && fileInput.files[0];
+        if (!f) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          ta.value = String(reader.result || '');
+          const n = App.parseDocText(ta.value).length;
+          hint.textContent = '已读取「' + f.name + '」，解析到 ' + n + ' 题。确认后点下方「导入」。';
+        };
+        reader.readAsText(f, 'utf-8');
+      };
+      body.appendChild(fileInput);
+      const pick = el('button', 'btn', '📂 选择文件');
+      pick.onclick = () => fileInput.click();
+
       const exp = el('button', 'btn', '导出为 .doc');
       exp.onclick = () => {
         ta.value = App.buildDocText();
@@ -338,7 +358,7 @@
         try { document.execCommand('copy'); } catch (e) {}
       };
       const row = el('div', 'p-actions');
-      row.appendChild(exp); row.appendChild(dl); row.appendChild(copy);
+      row.appendChild(pick); row.appendChild(exp); row.appendChild(dl); row.appendChild(copy);
       body.appendChild(row);
 
       const doImport = (mode) => {
@@ -504,6 +524,8 @@
           state.recite = []; state.rIdx = 0; state.rShow = false;
           state.expanded = null;
           state.editing = null;      // 切走后编辑表单清空
+          state.keyword = '';        // 搜索词清空
+          state.statsSel = null;
         }
         state.tab = k;
         state.resetScroll = true;
@@ -1093,7 +1115,7 @@
   function startQuiz(ids) {
     const pool = Bank.pool(ids, Settings.data);
     if (!pool.length) { alert('该条件下暂无题目'); return; }
-    state.quiz = App.shuffle(pool).slice(0, Math.min(Settings.data.count, pool.length));
+    state.quiz = App.pickFresh(pool, Math.min(Settings.data.count, pool.length));
     state.idx = 0; state.results = []; state.answers = {}; state.finished = false;
     state.startedAt = Date.now(); state.elapsed = 0;
     render();
@@ -1102,7 +1124,7 @@
   function startRecite(ids) {
     const pool = Bank.pool(ids, Settings.data);
     if (!pool.length) { alert('该条件下暂无题目'); return; }
-    state.recite = App.shuffle(pool).slice(0, Math.min(Settings.data.count, pool.length));
+    state.recite = App.pickFresh(pool, Math.min(Settings.data.count, pool.length));
     state.rIdx = 0; state.rShow = false;
     render();
   }
