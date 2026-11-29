@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION = 'v1.34.2 · 2026-11-29';
+  const VERSION = 'v1.34.5 · 2026-11-29';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
   const LS_SET = 'kaoyanQuizSettings_v1';
@@ -823,13 +823,32 @@
     hit = list.find((c) => c.name && c.name === s);
     if (hit) return { subjectId: hit.subjectId, chapterId: hit.chapterId };
 
-    // ③ 包含匹配：取「最长的章名」，避免"水"命中"碳水化合物"
+    // ③ 先锁定科目（题干里提到科目名）
+    let scope = list;
+    const subjHit = list.filter((c) => c.subjName && s.includes(c.subjName));
+    if (subjHit.length) {
+      const longestSubj = subjHit.reduce((a, b) => (a.subjName.length >= b.subjName.length ? a : b));
+      scope = list.filter((c) => c.subjName === longestSubj.subjName);
+    }
+
+    // ④ 章名被包含 → 取最长的（先在本科目内找）
     let best = null;
-    list.forEach((c) => {
+    scope.forEach((c) => {
       if (!c.name) return;
       if (s.includes(c.name) && (!best || c.name.length > best.name.length)) best = c;
     });
     if (best) return { subjectId: best.subjectId, chapterId: best.chapterId };
+
+    // ⑤ 前缀匹配：文档写"工艺·绪论"，章节叫"绪论与原料"
+    const residual = s.split('·').pop();
+    if (residual && residual.length >= 2) {
+      let pre = null;
+      scope.forEach((c) => {
+        if (!c.name) return;
+        if (c.name.startsWith(residual) && (!pre || c.name.length < pre.name.length)) pre = c;
+      });
+      if (pre) return { subjectId: pre.subjectId, chapterId: pre.chapterId };
+    }
 
     // ④ 只给了科目名 → 归到该科目第一章
     let bySubj = null;
@@ -843,6 +862,9 @@
 
   function importQuestions(parsed, mode) {
     invalidateKeyPoints();
+    setTimeout(function () {
+      try { if (Semantic.status === 'ready' && Semantic.precomputeMissing) Semantic.precomputeMissing(); } catch (e) {}
+    }, 800);
     const target = mode === 'replace' ? [] : Bank.questions().slice();
     const seen = new Set(target.map((q) => plainText(q.question) + '|' + q.chapterId));
     let added = 0, updated = 0, skipped = 0;
@@ -900,21 +922,28 @@
   }
 
   /** 导出向量包（用于生成新的 bank-pack.json） */
-  function exportVectors() {
+  async function exportVectors() {
+    await VecDB.open();
     const vec = {};
     const seen = new Set();
     let total = 0, missing = 0;
-    Bank.questions().forEach((q) => {
-      splitPoints(q.answer).forEach((pt) => {
-        if (seen.has(pt)) return;
+    const qs = Bank.questions();
+
+    for (const q of qs) {
+      for (const pt of splitPoints(q.answer)) {
+        if (seen.has(pt)) continue;
         seen.add(pt);
         total += 1;
         const key = Semantic.keyOf(pt);
-        // 已有包里带的，直接复用
-        if (Semantic.packVec && Semantic.packVec[key]) { vec[key] = Semantic.packVec[key]; return; }
-        const v = Semantic.cache.get(pt);
-        if (!v) { missing += 1; return; }
-        // 量化成 int8 + scale
+        if (Semantic.packVec && Semantic.packVec[key]) { vec[key] = Semantic.packVec[key]; continue; }
+
+        let v = Semantic.cache.get(pt);
+        if (!v && VecDB.keys.has(key)) {
+          const stored = await VecDB.get(key);
+          if (stored) v = Array.from(stored);
+        }
+        if (!v) { missing += 1; continue; }
+
         let max = 0;
         for (let i = 0; i < v.length; i++) max = Math.max(max, Math.abs(v[i]));
         const s = max ? max / 127 : 1;
@@ -923,9 +952,9 @@
         let bin = '';
         for (let i = 0; i < i8.length; i++) bin += String.fromCharCode(i8[i] & 0xff);
         vec[key] = { d: btoa(bin), s: s };
-      });
-    });
-    return { sig: Semantic.packSig || 'Xenova/bge-small-zh-v1.5|q8', total, missing, vec };
+      }
+    }
+    return { sig: 'Xenova/bge-small-zh-v1.5|q8', total, missing, vec };
   }
 
   /* ---------- 关键词关卡：IDF 加权的要点覆盖 ---------- */
