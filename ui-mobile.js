@@ -9,7 +9,6 @@
   /* JS 驱动的按下态：不依赖浏览器 :active */
   .pressed{transform:scale(.96) !important;filter:brightness(.9) !important;transition:transform .06s,filter .06s}
   .m-item.pressed,.m-chap.pressed,.m-nav button.pressed{background:#E8E8E8 !important;transform:none !important;filter:none !important}
-  .m-chev.pressed{background:#E8E8E8 !important;transform:none !important;filter:none !important}
 
   .m-app{height:100dvh;display:flex;flex-direction:column;background:#fff}
   .m-head{flex:0 0 auto;display:flex;align-items:center;gap:8px;background:#F7F7F7;
@@ -1037,7 +1036,7 @@
     if (window.__pressFxBound) return;
     window.__pressFxBound = true;
 
-    const SEL = '.btn,.send-btn,.m-item,.m-chap,.m-nav button,.m-chev,.m-head .act,.m-head .back,.m-chip';
+    const SEL = '.btn,.send-btn,.m-item,.m-chap,.m-nav button,.m-head .act,.m-head .back,.m-chip';
     let cur = null;
 
     const on = (e) => {

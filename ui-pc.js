@@ -357,15 +357,43 @@
     rootEl.appendChild(app);
     startTicker();
     bindPressFxPC();
+    bindSpaceNext();
 
     const ta = document.getElementById('pInput');
     if (ta && state.tab === 'quiz' && state.quiz.length && !state.results[state.idx]) setTimeout(() => ta.focus(), 30);
   }
 
+  // 判分后：连按两次空格 = 下一题
+  function bindSpaceNext() {
+    if (window.__pcSpaceBound) return;
+    window.__pcSpaceBound = true;
+    let last = 0;
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== ' ' && e.code !== 'Space') return;
+      const tag = (e.target && e.target.tagName) || '';
+      if (tag === 'TEXTAREA' || tag === 'INPUT' || (e.target && e.target.isContentEditable)) return;
+      if (e.isComposing || e.keyCode === 229) return;
+
+      const onQuiz = state.tab === 'quiz' && state.quiz.length && !state.finished;
+      const answered = onQuiz && state.results[state.idx];
+      if (!answered) return;
+
+      const now = Date.now();
+      if (now - last < 450) {
+        e.preventDefault();
+        last = 0;
+        if (state.idx < state.quiz.length - 1) { state.idx += 1; render(); }
+        else { state.finished = true; state.expanded = null; render(); }
+      } else {
+        last = now;
+      }
+    });
+  }
+
   function bindPressFxPC() {
     if (window.__pressFxPCBound) return;
     window.__pressFxPCBound = true;
-    const SEL = '.p-item,.p-chap,.btn,.send-btn,.p-submit,.p-rail button,.p-chev,.p-list-head .act,.p-chip';
+    const SEL = '.p-item,.p-chap,.btn,.send-btn,.p-submit,.p-rail button,.p-list-head .act,.p-chip';
     let cur = null;
     const on = (e) => {
       const t = e.target;
