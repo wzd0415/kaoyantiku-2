@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION = 'v1.33.4 · 2026-11-29';
+  const VERSION = 'v1.34.1 · 2026-11-29';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
   const LS_SET = 'kaoyanQuizSettings_v1';
@@ -802,15 +802,42 @@
   function resolveChapter(text) {
     const s = String(text || '').replace(/\s/g, '');
     if (!s) return null;
-    for (const subj of Bank.subjects()) {
-      for (const ch of subj.chapters || []) {
-        const full = (subj.name + '·' + ch.name).replace(/\s/g, '');
-        const chName = (ch.name || '').replace(/\s/g, '');
-        if (s === full || s.includes(full) || (chName && s.includes(chName))) {
-          return { subjectId: subj.id, chapterId: ch.id };
-        }
-      }
-    }
+    const list = [];
+    Bank.subjects().forEach((subj) => {
+      (subj.chapters || []).forEach((ch) => {
+        list.push({
+          subjectId: subj.id,
+          chapterId: ch.id,
+          full: (subj.name + '·' + ch.name).replace(/\s/g, ''),
+          name: (ch.name || '').replace(/\s/g, ''),
+          subjName: (subj.name || '').replace(/\s/g, '')
+        });
+      });
+    });
+
+    // ① 完整匹配（科目名·章节名）
+    let hit = list.find((c) => c.full === s);
+    if (hit) return { subjectId: hit.subjectId, chapterId: hit.chapterId };
+
+    // ② 章节名完全相同
+    hit = list.find((c) => c.name && c.name === s);
+    if (hit) return { subjectId: hit.subjectId, chapterId: hit.chapterId };
+
+    // ③ 包含匹配：取「最长的章名」，避免"水"命中"碳水化合物"
+    let best = null;
+    list.forEach((c) => {
+      if (!c.name) return;
+      if (s.includes(c.name) && (!best || c.name.length > best.name.length)) best = c;
+    });
+    if (best) return { subjectId: best.subjectId, chapterId: best.chapterId };
+
+    // ④ 只给了科目名 → 归到该科目第一章
+    let bySubj = null;
+    list.forEach((c) => {
+      if (c.subjName && s.includes(c.subjName) && (!bySubj || c.subjName.length > bySubj.subjName.length)) bySubj = c;
+    });
+    if (bySubj) return { subjectId: bySubj.subjectId, chapterId: bySubj.chapterId };
+
     return null;
   }
 
@@ -825,7 +852,7 @@
     parsed.forEach((p) => {
       const loc = resolveChapter(p.chapter) || { subjectId: first.id, chapterId: firstCh.id };
       const key = plainText(p.question) + '|' + loc.chapterId;
-      const exist = target.find((q) => plainText(q.question) === plainText(p.question));
+      const exist = target.find((q) => plainText(q.question) === plainText(p.question) && q.chapterId === loc.chapterId);
       if (exist) {
         if (mode === 'replace') { skipped += 1; return; }
         exist.answer = p.answer;
@@ -999,6 +1026,21 @@
     return lines.join('\n');
   }
 
+  /** 一次性修复：早期导入把"碳水"题归到了"水"章节 */
+  function fixChaptersOnce() {
+    try {
+      if (localStorage.getItem('kq_chapfix_v1')) return;
+      const carby = /糖|淀粉|糊精|焦糖|褐变|多糖|低聚|糖苷|果胶|纤维素|蜜饯/;
+      let moved = 0;
+      Bank.data.questions.forEach((q) => {
+        if (q.chapterId === '837-2' && carby.test(q.question || '')) { q.chapterId = '837-4'; moved += 1; }
+      });
+      if (moved) Bank.save();
+      localStorage.setItem('kq_chapfix_v1', '1');
+      if (moved) console.log('[fix] 已把 ' + moved + ' 道碳水题移回「碳水化合物」');
+    } catch (e) {}
+  }
+
   /* ---------- 抽题记忆：避免连续抽到同一批 ---------- */
   const LS_RECENT = 'kaoyanRecent_v1';
   const Recent = {
@@ -1058,7 +1100,7 @@
   window.App = {
     VERSION, forceUpdate, Bank, Stats, Settings, Semantic,
     grade, gradeSync, splitPoints, plainText, escapeHtml, shuffle,
-    pickRandom, buildExam, pickFresh, Recent, Log, buildLogText, buildTrainJsonl, KeyPoints, analyzeFeatures,
+    pickRandom, buildExam, pickFresh, Recent, Log, buildLogText, buildTrainJsonl, KeyPoints, analyzeFeatures, fixChaptersOnce,
     buildDocText, buildDocFile, parseDocText, importQuestions,
     bigrams, literalCoverage
   };

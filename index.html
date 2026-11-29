@@ -113,6 +113,7 @@
     try { App.Settings.load(); } catch (e) {}
     if (App.Log && App.Log.load) { try { App.Log.load(); } catch (e) {} }
     if (App.Recent && App.Recent.load) { try { App.Recent.load(); } catch (e) {} }
+    if (App.fixChaptersOnce) { try { App.fixChaptersOnce(); } catch (e) {} }
     needBank = !App.Bank.questions().length;
 
     await loadUI(isPC());
