@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION = 'v1.30.0 · 2026-11-29';
+  const VERSION = 'v1.33.0 · 2026-11-29';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
   const LS_SET = 'kaoyanQuizSettings_v1';
@@ -288,6 +288,58 @@
     return parts.length ? parts : [t];
   }
 
+  /** 判分特征（只采集，不直接决定分数；用于后续拟合） */
+  function analyzeFeatures(answer, question, reference, type) {
+    const a = plainText(answer);
+    const q = plainText(question || '');
+    const r = plainText(reference || '');
+
+    // ① 数字/单位命中：标准答案里的数字，你写了几个
+    const nums = (String(reference).match(/\d+(?:\.\d+)?/g) || []);
+    const numHit = nums.length ? nums.filter((n) => String(answer).includes(n)).length / nums.length : 0;
+
+    // ② 题干关键词覆盖：题干里的实词是否出现在答案中
+    const qWords = new Set();
+    for (let i = 0; i + 2 <= q.length; i++) qWords.add(q.slice(i, i + 2));
+    let qHit = 0;
+    qWords.forEach((g) => { if (a.includes(g)) qHit += 1; });
+    const qCover = qWords.size ? qHit / qWords.size : 0;
+
+    // ③ 分点结构：是否用了 1/2/3、①②、- 等
+    const structured = /(^|\n)\s*(\d+[、.）)]|[①②③④⑤⑥⑦⑧⑨⑩]|[-*·])/.test(String(answer)) ? 1 : 0;
+
+    // ④ 未写完：结尾是标点缺失或只剩序号
+    const tail = String(answer).trim().slice(-2);
+    const unfinished = /(^|\n)\s*\d+[、.]?\s*$/.test(String(answer).trim()) || /[,，、:：]$/.test(String(answer).trim()) ? 1 : 0;
+
+    // ⑤ 重复度：相邻 3 字重复比例（乱敲/凑字）
+    let rep = 0, cnt = 0;
+    for (let i = 0; i + 6 <= a.length; i += 1) {
+      cnt += 1;
+      if (a.slice(i, i + 3) === a.slice(i + 3, i + 6)) rep += 1;
+    }
+    const repeatRate = cnt ? rep / cnt : 0;
+
+    // ⑥ 长度比 + 覆盖率
+    const lenRatio = r.length ? a.length / r.length : 0;
+
+    return {
+      numHit: +numHit.toFixed(3),
+      qCover: +qCover.toFixed(3),
+      structured,
+      unfinished,
+      repeatRate: +repeatRate.toFixed(3),
+      lenRatio: +lenRatio.toFixed(3)
+    };
+  }
+
+  /** 乱敲/无内容判断：有效不同字符太少 */
+  function isGibberish(answer) {
+    const s = plainText(answer);
+    if (s.length < 4) return true;
+    return new Set(s).size < 6;
+  }
+
   function gradeLiteral(answer, reference, type) {
     const points = splitPoints(reference);
     const flat = plainText(answer);
@@ -299,12 +351,12 @@
     if (!KeyPoints.idf) KeyPoints.prepare();
     const keyCov = KeyPoints.coverageOf(points, answer);
     const isTerm = type === '名词解释';
-    let score = isTerm
-      ? 100 * (0.50 * hitRate + 0.30 * lit + 0.20 * keyCov)
-      : 100 * (0.62 * hitRate + 0.22 * lit + 0.16 * keyCov);
+    let score = 100 * (0.40 * hitRate + 0.30 * keyCov + 0.30 * lit);
     // 与语义判分保持同一套底线
-    if (keyCov < 0.08) score = Math.min(score, 40);
-    if (lit < 0.2) score = 0;                              // 字面重合太低 → 整题零分
+    if (keyCov < 0.20) score = Math.min(score, 45);
+    if (keyCov < 0.08) score = Math.min(score, 25);
+    if (isGibberish(answer)) score = 0;
+    else if (hit === 0 && lit < 0.05) score = Math.min(score, 15);
     score = Math.round(Math.max(0, Math.min(100, score)));
     return { score, pass: score > 0 && score >= 50, hitRate, literal: lit,iteral: lit, engine: 'literal' };
   }
@@ -606,13 +658,15 @@
 
         const lenAns = plainText(answer).length || 1;
         const lenRef = plainText(reference).length || 1;
-        const lenFactor = Math.min(1, 0.55 + 0.45 * Math.sqrt(lenAns / lenRef));
+        const lenFactor = Math.min(1, 0.5 + 0.5 * Math.sqrt(lenAns / lenRef));
 
         const litR = literalCoverage(answer, reference);
-        let score = 100 * (0.55 * rMean + 0.30 * rHit + 0.15 * keyCov) * lenFactor;
-        if (keyCov < 0.08) score = Math.min(score, 40);
+        let score = 100 * (0.35 * rHit + 0.25 * rMean + 0.25 * keyCov + 0.15 * litR) * lenFactor;
+        if (keyCov < 0.20) score = Math.min(score, 45);   // 要点没覆盖到 → 不及格
+        if (keyCov < 0.08) score = Math.min(score, 25);
         if (rMean < 0.25) score = Math.min(score, 30);
-        if (litR < 0.2) score = 0;                             // 字面重合太低 → 整题零分
+        if (isGibberish(answer)) score = 0;                    // 乱敲 → 0
+        else if (rHit === 0 && litR < 0.05) score = Math.min(score, 15);
         score = Math.round(Math.max(0, Math.min(100, score)));
         return { score, pass: score > 0 && score >= 50, hitRate: rHit, literal: litR, keyCov, semantic: rMean, engine: 'rerank' };
       }
@@ -640,14 +694,13 @@
       const lenRef = plainText(reference).length || 1;
       const lenFactor = Math.min(1, 0.5 + 0.5 * Math.sqrt(lenAns / lenRef));
 
-      const base = isTerm
-        ? 0.42 * hitRate + 0.23 * calibMean + 0.20 * lit + 0.15 * keyCov
-        : 0.50 * hitRate + 0.22 * calibMean + 0.13 * lit + 0.15 * keyCov;
+      const base = 0.35 * hitRate + 0.25 * calibMean + 0.25 * keyCov + 0.15 * lit;
       let score = 100 * base * lenFactor;
 
-      if (keyCov < 0.08) score = Math.min(score, 40);
-      if (hitRate === 0 && lit < 0.15) score = Math.min(score, 25);
-      if (lit < 0.2) score = 0;                              // 字面重合太低 → 整题零分
+      if (keyCov < 0.20) score = Math.min(score, 45);
+      if (keyCov < 0.08) score = Math.min(score, 25);
+      if (isGibberish(answer)) score = 0;
+      else if (hitRate === 0 && lit < 0.05) score = Math.min(score, 15);
       score = Math.round(Math.max(0, Math.min(100, score)));
       return { score, pass: score > 0 && score >= 50, hitRate, literal: lit, keyCov, semantic: calibMean, engine: 'semantic' };
     }
@@ -895,9 +948,33 @@
       if (this.data.length > 1500) this.data = this.data.slice(-1500);
       this.save();
     },
+    setFix(logIndex, fixScore) {
+      const e = this.data[logIndex];
+      if (e) { e.fix = fixScore; this.save(); }
+    },
     clear() { this.data = []; this.save(); },
     count() { return this.data.length; }
   };
+
+  /** 导出训练用 JSONL：特征 + 标签 */
+  function buildTrainJsonl() {
+    return Log.data.filter((e) => typeof e.fix === 'number' || e.score >= 0).map((e) => JSON.stringify({
+      hit: e.hitRate || 0,
+      lit: e.literal || 0,
+      keyCov: e.keyCov || 0,
+      sem: e.semantic || 0,
+      engine: e.engine || '',
+      type: e.type || '',
+      lenRatio: e.lenRatio || 0,
+      numHit: e.numHit || 0,
+      qCover: e.qCover || 0,
+      structured: e.structured || 0,
+      unfinished: e.unfinished || 0,
+      repeatRate: e.repeatRate || 0,
+      auto: e.score,
+      label: typeof e.fix === 'number' ? e.fix : e.score
+    })).join('\n');
+  }
 
   function buildLogText() {
     if (!Log.data.length) return '（还没有答题记录）';
@@ -909,7 +986,7 @@
       lines.push('我的答案：' + (e.answer || '（空）'));
       lines.push('标准答案：' + (e.reference || ''));
       const eng = e.engine === 'rerank' ? '重排+向量' : (e.engine === 'semantic' ? '向量' : '字面');
-      lines.push('得分：' + e.score +
+      lines.push('得分：' + e.score + (typeof e.fix === 'number' ? '　修正分：' + e.fix : '') +
         '　命中率：' + Math.round((e.hitRate || 0) * 100) + '%' +
         '　字面覆盖：' + Math.round((e.literal || 0) * 100) + '%' +
         (typeof e.keyCov === 'number' ? '　关键词覆盖：' + Math.round(e.keyCov * 100) + '%' : '') +
@@ -981,7 +1058,7 @@
   window.App = {
     VERSION, forceUpdate, Bank, Stats, Settings, Semantic,
     grade, gradeSync, splitPoints, plainText, escapeHtml, shuffle,
-    pickRandom, buildExam, pickFresh, Recent, Log, buildLogText, KeyPoints,
+    pickRandom, buildExam, pickFresh, Recent, Log, buildLogText, buildTrainJsonl, KeyPoints, analyzeFeatures,
     buildDocText, buildDocFile, parseDocText, importQuestions,
     bigrams, literalCoverage
   };

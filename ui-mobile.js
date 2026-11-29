@@ -521,7 +521,9 @@
       question: q.question, type: q.type, chapter: ch.name || '',
       answer: answer, reference: q.answer || '',
       score: res.score, hitRate: res.hitRate, literal: res.literal,
-      semantic: res.semantic, engine: res.engine
+      keyCov: res.keyCov, semantic: res.semantic, engine: res.engine,
+      lenRatio: App.plainText(answer).length / Math.max(1, App.plainText(q.answer || '').length),
+      ...App.analyzeFeatures(answer, q.question, q.answer, q.type)
     });
   }
 
@@ -727,10 +729,6 @@
       row.onclick = (e) => {
         if (e.target.closest('.m-chev')) {
           e.stopPropagation();
-          if (window.__expandLock) return;                 // 连点保护
-          window.__expandLock = true;
-          setTimeout(function () { window.__expandLock = false; }, 100);
-
           const chev = row.querySelector('.m-chev');
           const next = row.nextElementSibling;
           const wantOpen = !(next && next.classList.contains('m-chaps'));

@@ -618,10 +618,6 @@
         row.onclick = (e) => {
           if (e.target.closest('.p-chev')) {
           e.stopPropagation();
-          if (window.__expandLock) return;                 // 连点保护
-          window.__expandLock = true;
-          setTimeout(function () { window.__expandLock = false; }, 100);
-
           const chev = row.querySelector('.p-chev');
           const next = row.nextElementSibling;
           const wantOpen = !(next && next.classList.contains('p-chaps'));
@@ -671,8 +667,12 @@
       randRow.onclick = () => {
         const list = App.pickRandom(Settings.data, Settings.data.count);
         if (!list.length) { alert('该条件下暂无题目'); return; }
-        state.quiz = list; state.idx = 0; state.results = []; state.answers = {};
-        state.finished = false; state.startedAt = Date.now(); state.elapsed = 0;
+        if (state.tab === 'recite') {
+          state.recite = list; state.rIdx = 0; state.rShow = false;
+        } else {
+          state.quiz = list; state.idx = 0; state.results = []; state.answers = {};
+          state.finished = false; state.startedAt = Date.now(); state.elapsed = 0;
+        }
         render();
       };
       body.appendChild(randRow);
@@ -789,6 +789,36 @@
         }
         box.appendChild(el('div', 'qmeta', '标准答案'));
         box.appendChild(el('div', 'std-box', rq.answer || ''));
+        // 改分（生成训练标签）
+        const fixRow = el('div', 'p-fixrow');
+        const fixLabel = el('span', '', '实际应为：');
+        fixLabel.style.fontSize = '13px';
+        fixLabel.style.color = '#999';
+        const fixInput = document.createElement('input');
+        fixInput.type = 'number'; fixInput.min = '0'; fixInput.max = '100';
+        fixInput.value = String(rr.fix != null ? rr.fix : rr.score);
+        fixInput.style.width = '72px';
+        fixInput.style.padding = '5px 8px';
+        fixInput.style.border = '.5px solid #E5E5E5';
+        fixInput.style.borderRadius = '6px';
+        fixInput.style.fontSize = '14px';
+        const fixBtn = el('button', 'btn', '保存');
+        fixBtn.style.padding = '5px 12px';
+        fixBtn.style.fontSize = '13px';
+        fixBtn.onclick = () => {
+          const v = Math.max(0, Math.min(100, Number(fixInput.value) || 0));
+          const idxInLog = App.Log.data.length - 1 - state.quiz.length + 1 + state.reviewIdx;
+          App.Log.data.forEach((e, i) => {
+            if (e.question === rq.question && Math.abs(e.score - rr.score) < 0.5) App.Log.setFix(i, v);
+          });
+          rr.fix = v;
+          fixBtn.textContent = '已保存';
+          setTimeout(() => { fixBtn.textContent = '保存'; }, 1200);
+        };
+        fixRow.appendChild(fixLabel); fixRow.appendChild(fixInput); fixRow.appendChild(fixBtn);
+        fixRow.style.cssText = 'display:flex;align-items:center;gap:8px;margin:10px 0 4px';
+        box.appendChild(fixRow);
+
         const acts = el('div', 'p-actions');
         const prev = el('button', 'btn', '上一题');
         prev.onclick = () => {
@@ -1165,7 +1195,9 @@
       question: q.question, type: q.type, chapter: ch.name || '',
       answer: answer, reference: q.answer || '',
       score: res.score, hitRate: res.hitRate, literal: res.literal,
-      semantic: res.semantic, engine: res.engine
+      keyCov: res.keyCov, semantic: res.semantic, engine: res.engine,
+      lenRatio: App.plainText(answer).length / Math.max(1, App.plainText(q.answer || '').length),
+      ...App.analyzeFeatures(answer, q.question, q.answer, q.type)
     });
   }
 
