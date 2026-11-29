@@ -831,7 +831,16 @@
     const search = el('div', 'm-search');
     const inp = document.createElement('input');
     inp.type = 'search'; inp.name = 'kq-search'; inp.placeholder = '搜索题目或答案…'; inp.value = state.keyword;
-    inp.oninput = () => { const v = inp.value; state.keyword = v; render(); const t = document.querySelector('.m-search input'); if (t) { t.focus(); t.setSelectionRange(v.length, v.length); } };
+    let composingM = false;
+    const refocusM = () => { const t = document.querySelector('.m-search input'); if (t) { t.focus(); try { t.setSelectionRange(t.value.length, t.value.length); } catch (e) {} } };
+    inp.addEventListener('compositionstart', () => { composingM = true; });
+    inp.addEventListener('compositionend', () => { composingM = false; state.keyword = inp.value; render(); refocusM(); });
+    inp.oninput = () => {
+      state.keyword = inp.value;
+      if (composingM) return;
+      render();
+      refocusM();
+    };
     search.appendChild(inp);
     wrap.appendChild(search);
 

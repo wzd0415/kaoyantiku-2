@@ -716,15 +716,23 @@
       const search = el('div', 'p-search');
       const inp = document.createElement('input');
       inp.type = 'search'; inp.name = 'kq-search'; inp.placeholder = '搜索题目 / 答案…'; inp.value = state.keyword;
-      inp.oninput = () => {
+      let composing = false;
+      const refocus = () => {
+        const ni = document.querySelector('.p-search input');
+        if (ni) { ni.focus(); try { ni.setSelectionRange(ni.value.length, ni.value.length); } catch (e) {} }
+      };
+      inp.addEventListener('compositionstart', () => { composing = true; });
+      inp.addEventListener('compositionend', () => {
+        composing = false;
         state.keyword = inp.value;
         render();
-        // 重绘后保持输入焦点与光标位置，避免打一个字就退出输入
-        const ni = document.querySelector('.p-search input');
-        if (ni) {
-          ni.focus();
-          try { ni.setSelectionRange(ni.value.length, ni.value.length); } catch (e) {}
-        }
+        refocus();
+      });
+      inp.oninput = () => {
+        state.keyword = inp.value;
+        if (composing) return;          // 拼音输入中不重绘，避免打断候选
+        render();
+        refocus();
       };
       search.appendChild(inp);
       body.appendChild(search);
