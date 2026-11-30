@@ -1069,15 +1069,6 @@
       aIn.value = q.answer || '';
       f2.appendChild(aIn); body.appendChild(f2);
 
-      const fk = el('div', 'p-field');
-      fk.appendChild(el('label', '', '关键词（可选，格式：模块→步骤 | 模块）'));
-      const kIn = document.createElement('textarea');
-      kIn.style.minHeight = '64px';
-      kIn.placeholder = '羧氨缩合→席夫碱→Amadori重排 ｜ 正面：褐色+生香';
-      kIn.value = q.keys || '';
-      fk.appendChild(kIn);
-      body.appendChild(fk);
-
       const f3 = el('div', 'p-field');
       f3.appendChild(el('label', '', '题型'));
       const tSel = document.createElement('select');
@@ -1114,7 +1105,7 @@
         const [sid, cid] = cSel.value.split('|');
         Bank.upsert({
           id: q.id, subjectId: sid, chapterId: cid, type: tSel.value,
-          question: qIn.value.trim(), answer: aIn.value.trim(), keys: kIn.value.trim(), isOriginal: cb.checked
+          question: qIn.value.trim(), answer: aIn.value.trim(), isOriginal: cb.checked
         });
         state.editing = null; render();
       };

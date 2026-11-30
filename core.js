@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION = 'v1.36.5 · 2026-11-29';
+  const VERSION = 'v1.37.0 · 2026-11-30';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
   const LS_SET = 'kaoyanQuizSettings_v1';
@@ -674,28 +674,6 @@
       const flat = plainText(answer).toLowerCase();
       const isTerm = type === '名词解释';
 
-      // ① 有人工关键词 → 直接以它为准（最高优先级）
-      const kc = keys ? keyCoverage(answer, keys) : null;
-      if (kc) {
-        let sem = 0;
-        try {
-          const av = await this.embed(answer);
-          let sum = 0;
-          for (const pt of points) sum += this.calib(this.cosine(av, await this.embed(pt)));
-          sem = points.length ? sum / points.length : 0;
-        } catch (e) { sem = 0; }
-        const lit = literalCoverage(answer, reference);
-
-        let s = 100 * (0.60 * kc.ratio + 0.20 * sem + 0.10 * Math.min(1, kc.hit / Math.max(1, kc.total) * 2) + 0.10 * lit);
-        s *= (0.85 + 0.15 * kc.orderedRatio);          // 顺序对得越多，稍微加分
-        if (isGibberish(answer)) s = 0;
-        else if (kc.ratio < 0.15) s = Math.min(s, 25);
-        else if (kc.ratio < 0.35) s = Math.min(s, 50);
-        s = Math.round(Math.max(0, Math.min(100, s)));
-        return { score: s, pass: s >= 50, hitRate: kc.ratio, literal: lit, keyCov: kc.ratio,
-                 semantic: sem, engine: 'keys', missed: kc.missed };
-      }
-
       // 关键词关卡（IDF 加权要点覆盖）
       if (!KeyPoints.idf) KeyPoints.prepare();
       const keyCov = KeyPoints.coverageOf(points, answer);
@@ -805,7 +783,6 @@
       if (chapterText) lines.push('章节：' + chapterText);
       lines.push('题型：' + (q.type || ''));
       lines.push('题目：' + (q.question || '').replace(/\n/g, ' '));
-      if (q.keys) lines.push('关键词：' + q.keys);
       const ans = (q.answer || '').replace(/\r/g, '');
       const ansLines = ans.split('\n');
       lines.push('答案：' + ansLines[0]);
@@ -856,7 +833,7 @@
 
       const afterQ = chunk.slice(chunk.indexOf(qM[0]) + qM[0].length);
       const beforeOrig = afterQ.split(/\n\s*原题\s*[:：]/)[0];
-      const keyM = beforeOrig.match(/关键词\s*[:：]\s*([^\n]*)/);
+      const keyM = null;
       const ansM = beforeOrig.match(/答案\s*[:：]([\s\S]*)$/);
       const answer = ansM ? ansM[1].replace(/^\s*\n/, '').trim() : '';
       const orig = /原题\s*[:：]\s*(是|1|true|yes|y|✓|√)/i.test(chunk);
