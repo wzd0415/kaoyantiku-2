@@ -400,6 +400,20 @@
         const d = el('button', 'act', '⇅');
         d.onclick = () => { state.screen = 'data'; state.dataText = ''; pushScreen('data'); render(); };
         h.appendChild(d);
+        const rsv = el('button', 'act', '↺');
+        rsv.title = '恢复默认题库';
+        rsv.style.color = '#FA5151';
+        rsv.onclick = async () => {
+          if (!confirm('用内置题库覆盖当前题库？会清除你新增/修改的内容')) return;
+          try {
+            const n = await App.restoreDefaultBank();
+            state.editing = null; state.keyword = '';
+            render();
+            alert('已恢复默认题库：' + n + ' 题');
+          } catch (e) { alert('恢复失败：' + (e && e.message ? e.message : e)); }
+        };
+        h.appendChild(rsv);
+
         const add = el('button', 'act', '+ 新增');
         add.onclick = () => { state.editing = newQuestion(); state.screen = 'editor'; pushScreen('editor'); render(); };
         h.appendChild(add);

@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION = 'v1.37.0 · 2026-11-30';
+  const VERSION = 'v1.37.1 · 2026-12-01';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
   const LS_SET = 'kaoyanQuizSettings_v1';
@@ -213,6 +213,28 @@
       this.save();
     }
   };
+
+  /** 恢复为内置默认题库（用 bank-pack.json 覆盖本地题库） */
+  async function restoreDefaultBank() {
+    const res = await fetch('./bank-pack.json', { cache: 'no-cache' });
+    if (!res.ok) throw new Error('无法读取题库包');
+    const pack = await res.json();
+    if (!pack || !Array.isArray(pack.questions) || !pack.questions.length) throw new Error('题库包为空');
+    Bank.data = {
+      subjects: pack.subjects || [],
+      questions: pack.questions.map((q, i) => ({
+        id: q.id || ('q' + (i + 1)),
+        subjectId: q.subjectId, chapterId: q.chapterId,
+        type: q.type, question: q.question, answer: q.answer,
+        isOriginal: !!q.isOriginal
+      }))
+    };
+    Bank.save();
+    if (pack.vec) Semantic.usePackVectors(pack.vec, pack.sig);
+    invalidateKeyPoints();
+    try { Recent.clear(); } catch (e) {}
+    return Bank.data.questions.length;
+  }
 
   /* ---------- 统计 ---------- */
   const Stats = {
@@ -1211,7 +1233,7 @@
   window.App = {
     VERSION, forceUpdate, Bank, Stats, Settings, Semantic,
     grade, gradeSync, splitPoints, plainText, escapeHtml, shuffle,
-    pickRandom, buildExam, pickFresh, Recent, Log, buildLogText, buildTrainJsonl, KeyPoints, analyzeFeatures, fixChaptersOnce, exportVectors, parseKeys, keyCoverage,
+    pickRandom, buildExam, pickFresh, Recent, Log, buildLogText, buildTrainJsonl, KeyPoints, analyzeFeatures, fixChaptersOnce, exportVectors, parseKeys, keyCoverage, restoreDefaultBank,
     buildDocText, buildDocFile, parseDocText, importQuestions,
     bigrams, literalCoverage
   };

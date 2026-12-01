@@ -630,6 +630,23 @@
       const imp = el('button', 'act gray', '⇅ 导入/导出');
       imp.onclick = openData;
       head.appendChild(imp);
+      const rsv = el('button', 'act', '↺ 恢复默认');
+      rsv.style.color = '#FA5151';
+      rsv.onclick = async () => {
+        if (!confirm('用内置题库覆盖当前题库？你的新增/修改会被清除（建议先导出备份）')) return;
+        rsv.textContent = '恢复中…';
+        try {
+          const n = await App.restoreDefaultBank();
+          state.editing = null; state.keyword = ''; state.statsSel = null;
+          render();
+          alert('已恢复默认题库：' + n + ' 题');
+        } catch (e) {
+          rsv.textContent = '↺ 恢复默认';
+          alert('恢复失败：' + (e && e.message ? e.message : e));
+        }
+      };
+      head.appendChild(rsv);
+
       const add = el('button', 'act', '+ 新增');
       add.onclick = () => { state.editing = newQuestion(); render(); };
       head.appendChild(add);
