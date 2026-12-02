@@ -383,7 +383,8 @@
       const back = el('button', 'back', '‹');
       back.onclick = goBack;
       h.appendChild(back);
-      h.appendChild(document.createTextNode(Bank.questions().some((x) => x.id === state.editing.id) ? '编辑题目' : '新增题目'));
+      const isEdit = state.editing && Bank.questions().some((x) => x.id === state.editing.id);
+      h.appendChild(document.createTextNode(isEdit ? '编辑题目' : '新增题目'));
     } else if (state.screen === 'data') {
       const back = el('button', 'back', '‹');
       back.onclick = goBack;
@@ -408,6 +409,7 @@
           try {
             const n = await App.restoreDefaultBank();
             state.editing = null; state.keyword = '';
+            state.screen = 'list'; state.tab = 'bank';
             render();
             alert('已恢复默认题库：' + n + ' 题');
           } catch (e) { alert('恢复失败：' + (e && e.message ? e.message : e)); }

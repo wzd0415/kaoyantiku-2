@@ -1072,7 +1072,7 @@
         wrap.appendChild(head); wrap.appendChild(body);
         return wrap;
       }
-      head.textContent = Bank.questions().some((x) => x.id === q.id) ? '编辑题目' : '新增题目';
+      head.textContent = (q && Bank.questions().some((x) => x.id === q.id)) ? '编辑题目' : '新增题目';
 
       const f1 = el('div', 'p-field');
       f1.appendChild(el('label', '', '题目'));
