@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION = 'v1.37.3 · 2026-12-02';
+  const VERSION = 'v1.37.4 · 2026-12-02';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
   const LS_SET = 'kaoyanQuizSettings_v1';
@@ -149,10 +149,17 @@
           if (onProgress) onProgress(100);
         }
         if (!pack || !Array.isArray(pack.questions)) return false;
+        Bank.defaultPackRaw = JSON.stringify({ subjects: pack.subjects || [], questions: pack.questions });
         // 存一份原始包快照，用于离线恢复
         try {
-          const raw = JSON.stringify({ subjects: pack.subjects || [], questions: pack.questions, vec: pack.vec, sig: pack.sig });
-          if (raw.length < 4000000) VecDB.put('__pack__', raw);
+          if (localStorage.getItem('kq_packsnap_v1') !== String(pack.questions.length)) {
+            const raw = JSON.stringify({ subjects: pack.subjects || [], questions: pack.questions, vec: pack.vec, sig: pack.sig });
+            if (raw.length < 4000000) {
+              VecDB.put('__pack__', raw).then(function () {
+                try { localStorage.setItem('kq_packsnap_v1', String(pack.questions.length)); } catch (e) {}
+              });
+            }
+          }
         } catch (e) {}
 
         if (pack.vec) Semantic.usePackVectors(pack.vec, pack.sig);
@@ -222,11 +229,14 @@
 
   /** 恢复为内置默认题库（用 bank-pack.json 覆盖本地题库） */
   async function restoreDefaultBank() {
-    let pack = null;
-    try {
-      const res = await fetch('./bank-pack.json', { cache: 'no-cache' });
-      if (res && res.ok) pack = await res.json();
-    } catch (e) { pack = null; }
+    // ① 内存里有原始包文本 → 直接解析重建（约 2ms，不联网）
+    let pack = Bank.defaultPackRaw ? JSON.parse(Bank.defaultPackRaw) : null;
+    if (!pack) {
+      try {
+        const res = await fetch('./bank-pack.json', { cache: 'no-cache' });
+        if (res && res.ok) pack = await res.json();
+      } catch (e) { pack = null; }
+    }
 
     if (!pack) {
       // 离线 / file:// 打开时的兜底：读本地快照
