@@ -1420,7 +1420,7 @@
           } else {
             render();
           }
-        }, 3000);
+        }, 1000);
       }
       if (!window.__pcModelHooked) {
         window.__pcModelHooked = true;

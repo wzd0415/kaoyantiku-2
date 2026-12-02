@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION = 'v1.37.1 · 2026-12-01';
+  const VERSION = 'v1.37.2 · 2026-12-02';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
   const LS_SET = 'kaoyanQuizSettings_v1';
@@ -569,7 +569,12 @@
       });
       for (let i = 0; i < todo.length; i++) {
         try { await this.embed(todo[i]); } catch (e) {}
-        if (onTick && (i % 5 === 0 || i === todo.length - 1)) onTick();
+        if (onTick) onTick();
+        // 每条之间让出主线程，避免界面卡死、进度条一次性跳完
+        await new Promise(function (r) {
+          if (typeof requestAnimationFrame === 'function') requestAnimationFrame(function () { r(); });
+          else setTimeout(r, 0);
+        });
       }
       this.precomputing = false;
       if (onTick) onTick();

@@ -1280,7 +1280,7 @@
           } else {
             render();
           }
-        }, 3000);
+        }, 1000);
       }
       if (!window.__mobModelHooked) {
         window.__mobModelHooked = true;
