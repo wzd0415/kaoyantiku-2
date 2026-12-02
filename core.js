@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION = 'v1.37.2 · 2026-12-02';
+  const VERSION = 'v1.37.3 · 2026-12-02';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
   const LS_SET = 'kaoyanQuizSettings_v1';
@@ -149,6 +149,12 @@
           if (onProgress) onProgress(100);
         }
         if (!pack || !Array.isArray(pack.questions)) return false;
+        // 存一份原始包快照，用于离线恢复
+        try {
+          const raw = JSON.stringify({ subjects: pack.subjects || [], questions: pack.questions, vec: pack.vec, sig: pack.sig });
+          if (raw.length < 4000000) VecDB.put('__pack__', raw);
+        } catch (e) {}
+
         if (pack.vec) Semantic.usePackVectors(pack.vec, pack.sig);
 
         // 只灌一次：灌过之后即使题库被删空，也不再回填
@@ -216,9 +222,21 @@
 
   /** 恢复为内置默认题库（用 bank-pack.json 覆盖本地题库） */
   async function restoreDefaultBank() {
-    const res = await fetch('./bank-pack.json', { cache: 'no-cache' });
-    if (!res.ok) throw new Error('无法读取题库包');
-    const pack = await res.json();
+    let pack = null;
+    try {
+      const res = await fetch('./bank-pack.json', { cache: 'no-cache' });
+      if (res && res.ok) pack = await res.json();
+    } catch (e) { pack = null; }
+
+    if (!pack) {
+      // 离线 / file:// 打开时的兜底：读本地快照
+      try {
+        await VecDB.open();
+        const raw = await VecDB.get('__pack__');
+        if (raw) pack = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      } catch (e) { pack = null; }
+    }
+    if (!pack) throw new Error('读不到题库包（本地打开时请用线上地址）');
     if (!pack || !Array.isArray(pack.questions) || !pack.questions.length) throw new Error('题库包为空');
     Bank.data = {
       subjects: pack.subjects || [],
