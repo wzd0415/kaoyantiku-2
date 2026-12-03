@@ -50,6 +50,8 @@
 
   .p-item{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #F2F2F2;cursor:pointer}
   .p-item:hover{background:#F5F5F5}
+  .p-chapgroup{padding:6px 16px;font-size:11px;color:#999;background:#F7F7F7;border-bottom:.5px solid #EDEDED;
+    position:sticky;top:0;z-index:1}
   .p-item.on{background:#07C160;color:#fff;border-radius:0}
   .p-item.on .s{color:rgba(255,255,255,.82)}
   .p-item.on:hover{background:#06AD56}
@@ -595,7 +597,24 @@
     return rail;
   }
 
+  // 渲染前兜底排序：不论会话怎么创建，列表都按章节/题型/字数
+  function ensureSortedPC() {
+    const isQuiz = state.tab === 'quiz';
+    const arr = isQuiz ? state.quiz : state.recite;
+    if (!arr || !arr.length || typeof App.sortQuestions !== 'function') return;
+    const sig = arr.map((q) => q.id).join(',');
+    if (state.sortedSig === sig) return;
+    const cur = arr[isQuiz ? state.idx : state.rIdx];
+    const curId = cur ? cur.id : null;
+    const sorted = App.sortQuestions(arr);
+    if (isQuiz) state.quiz = sorted; else state.recite = sorted;
+    const ni = curId ? sorted.findIndex((q) => q.id === curId) : -1;
+    if (ni >= 0) { if (isQuiz) state.idx = ni; else state.rIdx = ni; }
+    state.sortedSig = sig;
+  }
+
   function renderList() {
+    ensureSortedPC();
     const wrap = el('div', 'p-list');
     const head = el('div', 'p-list-head');
     const titles = { quiz: '答题', recite: '背题', bank: '题库', stats: '统计' };
@@ -657,7 +676,14 @@
     const activeList = state.tab === 'quiz' ? state.quiz : (state.tab === 'recite' ? state.recite : []);
 
     if ((state.tab === 'quiz' || state.tab === 'recite') && activeList.length) {
+      let lastChap = null;
       activeList.forEach((q, i) => {
+        const chName = Bank.chapterName(q.chapterId).name || '未分类';
+        if (chName !== lastChap) {
+          lastChap = chName;
+          const gh = el('div', 'p-chapgroup', chName);
+          body.appendChild(gh);
+        }
         const cur = state.tab === 'quiz' ? state.idx : state.rIdx;
         const row = el('div', 'p-item' + (i === cur ? ' on' : ''));
         row.innerHTML = '<div class="t">' + (i + 1) + '. ' + escapeHtml(String(q.question || '').slice(0, 18)) + '</div>';

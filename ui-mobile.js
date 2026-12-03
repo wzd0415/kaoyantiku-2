@@ -57,6 +57,7 @@
   .m-composer{display:none;flex:0 0 auto;align-items:flex-end;gap:8px;
     padding:8px 12px;background:#F7F7F7;border-top:.5px solid #E0E0E0}
   .m-composer textarea{flex:1}
+  .m-chapgroup{padding:6px 16px;font-size:12px;color:#999;background:#F7F7F7;border-bottom:.5px solid #EDEDED}
   .m-item{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid #F2F2F2}
   .m-item:active{background:#EFEFEF}
   .m-item .t{flex:1;min-width:0;font-size:16px}
@@ -329,6 +330,21 @@
     });
   }
 
+  function ensureSortedM() {
+    const isQuiz = state.screen === 'quiz';
+    const arr = isQuiz ? state.quiz : state.recite;
+    if (!arr || !arr.length || typeof App.sortQuestions !== 'function') return;
+    const sig = arr.map((q) => q.id).join(',');
+    if (state.sortedSig === sig) return;
+    const cur = arr[isQuiz ? state.idx : state.rIdx];
+    const curId = cur ? cur.id : null;
+    const sorted = App.sortQuestions(arr);
+    if (isQuiz) state.quiz = sorted; else state.recite = sorted;
+    const ni = curId ? sorted.findIndex((q) => q.id === curId) : -1;
+    if (ni >= 0) { if (isQuiz) state.idx = ni; else state.rIdx = ni; }
+    state.sortedSig = sig;
+  }
+
   function render() {
     const app = el('div', 'm-app' + (state.screen === 'quiz' ? ' in-session' : ''));
     app.appendChild(renderHead());
@@ -343,6 +359,7 @@
     const keepTop = state.resetScroll ? 0 : ((rootEl.querySelector('.m-body') || {}).scrollTop || 0);
     state.resetScroll = false;
 
+    ensureSortedM();
     rootEl.innerHTML = '';
     rootEl.appendChild(app);
     if (keepTop) { const nb = app.querySelector('.m-body'); if (nb) nb.scrollTop = keepTop; }
