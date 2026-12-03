@@ -1245,7 +1245,7 @@
   function startQuiz(ids) {
     const pool = Bank.pool(ids, Settings.data);
     if (!pool.length) { alert('该条件下暂无题目'); return; }
-    state.quiz = App.pickFresh(pool, Math.min(Settings.data.count, pool.length));
+    state.quiz = App.sortQuestions(App.pickFresh(pool, Math.min(Settings.data.count, pool.length)));
     state.idx = 0; state.results = []; state.answers = {}; state.finished = false;
     state.startedAt = Date.now(); state.elapsed = 0;
     render();
@@ -1254,7 +1254,7 @@
   function startRecite(ids) {
     const pool = Bank.pool(ids, {});            // 背题不看题型/原题设置
     if (!pool.length) { alert('该科目下暂无题目'); return; }
-    state.recite = pool.slice();                // 全部题目，原顺序
+    state.recite = App.sortQuestions(pool);      // 全部题目，按章节/题型/字数排序
     state.rIdx = 0; state.rShow = false;
     render();
   }
@@ -1369,7 +1369,7 @@
   function bankFiltered() {
     const f = state.filter;
     const kw = state.keyword.trim().toLowerCase();
-    return Bank.questions().filter((q) => {
+    return App.sortQuestions(Bank.questions().filter((q) => {
       if (f.origOnly && !q.isOriginal) return false;
       if (f.subject !== 'all' && q.subjectId !== f.subject) return false;
       if (f.chapter !== 'all' && q.chapterId !== f.chapter) return false;
@@ -1379,7 +1379,7 @@
         if (!hay.toLowerCase().includes(kw)) return false;
       }
       return true;
-    });
+    }));
   }
 
   function downloadLog() {

@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION = 'v1.37.5 · 2026-12-02';
+  const VERSION = 'v1.38.0 · 2026-12-03';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
   const LS_SET = 'kaoyanQuizSettings_v1';
@@ -1207,6 +1207,42 @@
     } catch (e) {}
   }
 
+  /** 统一排序：章节 → 题型（名词解释<简答<论述） → 字数 → 首尾相同者相邻 */
+  function sortQuestions(list) {
+    const chapOrder = {};
+    let ci = 0;
+    Bank.subjects().forEach((s) => (s.chapters || []).forEach((c) => { chapOrder[c.id] = ci++; }));
+    const typeOrder = { '名词解释': 0, '简答题': 1, '论述题': 2 };
+    const co = (q) => (chapOrder[q.chapterId] == null ? 999 : chapOrder[q.chapterId]);
+    const to = (q) => (typeOrder[q.type] == null ? 9 : typeOrder[q.type]);
+    const len = (q) => (q.answer || '').length;
+    const head = (q) => (q.question || '').slice(0, 3);
+    const tail = (q) => (q.question || '').slice(-3);
+
+    const base = list.slice().sort((a, b) =>
+      co(a) - co(b) || to(a) - to(b) || len(a) - len(b) ||
+      head(a).localeCompare(head(b), 'zh') || tail(a).localeCompare(tail(b), 'zh'));
+
+    // 二次聚拢：同一「章节+题型+字数」里，开头或结尾相同的排在一起
+    const used = new Set();
+    const out = [];
+    const sameBand = (a, b) => co(a) === co(b) && to(a) === to(b) && len(a) === len(b);
+
+    for (let i = 0; i < base.length; i++) {
+      const q = base[i];
+      if (used.has(q.id)) continue;
+      used.add(q.id);
+      out.push(q);
+      const h = head(q), t3 = tail(q);
+      for (let j = i + 1; j < base.length; j++) {
+        const o = base[j];
+        if (used.has(o.id) || !sameBand(q, o)) continue;
+        if (head(o) === h || tail(o) === t3) { used.add(o.id); out.push(o); }
+      }
+    }
+    return out;
+  }
+
   /* ---------- 抽题记忆：避免连续抽到同一批 ---------- */
   const LS_RECENT = 'kaoyanRecent_v1';
   const Recent = {
@@ -1250,7 +1286,7 @@
       if (o.type && o.type !== 'all' && q.type !== o.type) return false;
       return true;
     });
-    return pickFresh(pool, count || 5);
+    return sortQuestions(pickFresh(pool, count || 5));
   }
 
   function buildExam() {
@@ -1266,7 +1302,7 @@
   window.App = {
     VERSION, forceUpdate, Bank, Stats, Settings, Semantic,
     grade, gradeSync, splitPoints, plainText, escapeHtml, shuffle,
-    pickRandom, buildExam, pickFresh, Recent, Log, buildLogText, buildTrainJsonl, KeyPoints, analyzeFeatures, fixChaptersOnce, exportVectors, parseKeys, keyCoverage, restoreDefaultBank,
+    pickRandom, buildExam, pickFresh, sortQuestions, Recent, Log, buildLogText, buildTrainJsonl, KeyPoints, analyzeFeatures, fixChaptersOnce, exportVectors, parseKeys, keyCoverage, restoreDefaultBank,
     buildDocText, buildDocFile, parseDocText, importQuestions,
     bigrams, literalCoverage
   };
