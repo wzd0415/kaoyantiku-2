@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION = 'v1.38.2 · 2026-12-03';
+  const VERSION = 'v1.38.3 · 2026-12-03';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
   const LS_SET = 'kaoyanQuizSettings_v1';
@@ -1207,7 +1207,7 @@
     } catch (e) {}
   }
 
-  /** 统一排序：章节 → 题型（名词解释<简答<论述） → 字数 → 首尾相同者相邻 */
+  /** 统一排序：章节 → 题型（名词解释<简答<论述） → 题目字数 → 首尾相同者相邻 */
   function sortQuestions(list) {
     const chapOrder = {};
     let ci = 0;
@@ -1215,7 +1215,7 @@
     const typeOrder = { '名词解释': 0, '简答题': 1, '论述题': 2 };
     const co = (q) => (chapOrder[q.chapterId] == null ? 999 : chapOrder[q.chapterId]);
     const to = (q) => (typeOrder[q.type] == null ? 9 : typeOrder[q.type]);
-    const len = (q) => (q.answer || '').length;
+    const len = (q) => plainText(q.question || '').length;
     const head = (q) => (q.question || '').slice(0, 3);
     const tail = (q) => (q.question || '').slice(-3);
 
