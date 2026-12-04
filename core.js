@@ -758,7 +758,11 @@
         }
         scores.forEach((s, i) => { if (s == null) scores[i] = this.calib(cosList[i]); });
         const rMean = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : 0;
-        const rHit = scores.length ? scores.filter((s) => s >= 0.5).length / scores.length : 0;
+        let literalHits = 0;
+        points.forEach((pt) => { if (literalCoverage(answer, pt) >= 0.4) literalHits += 1; });
+        const rHit = scores.length
+          ? Math.max(scores.filter((s) => s >= 0.5).length, literalHits) / points.length
+          : 0;
 
         const lenAns = plainText(answer).length || 1;
         const lenRef = plainText(reference).length || 1;
@@ -768,7 +772,8 @@
         let score = 100 * (0.35 * rHit + 0.25 * rMean + 0.25 * keyCov + 0.15 * litR) * lenFactor;
         if (keyCov < 0.20) score = Math.min(score, 45);   // 要点没覆盖到 → 不及格
         if (keyCov < 0.08) score = Math.min(score, 25);
-        if (rMean < 0.25) score = Math.min(score, 30);
+        if (rMean < 0.25 && litR < 0.45) score = Math.min(score, 30);
+        if (litR >= 0.45 && keyCov >= 0.2) score = Math.max(score, 55);
         if (isGibberish(answer)) score = 0;                    // 乱敲 → 0
         else if (rHit === 0 && litR < 0.05) score = Math.min(score, 15);
         score = Math.round(Math.max(0, Math.min(100, score)));
@@ -781,7 +786,8 @@
       let calibSum = 0;
       const HIT_COS = 0.74;
       for (const pt of points) {
-        const litHit = flat.includes(plainText(pt).slice(0, 12).toLowerCase());
+        const ptCov = literalCoverage(answer, pt);
+        const litHit = flat.includes(plainText(pt).slice(0, 12).toLowerCase()) || ptCov >= 0.4;
         let cos = 0;
         try {
           const pv = await this.embed(pt);
@@ -805,6 +811,7 @@
       if (keyCov < 0.08) score = Math.min(score, 25);
       if (isGibberish(answer)) score = 0;
       else if (hitRate === 0 && lit < 0.05) score = Math.min(score, 15);
+      if (lit >= 0.45 && keyCov >= 0.2) score = Math.max(score, 55);
       score = Math.round(Math.max(0, Math.min(100, score)));
       return { score, pass: score > 0 && score >= 50, hitRate, literal: lit, keyCov, semantic: calibMean, engine: 'semantic' };
     }
