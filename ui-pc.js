@@ -235,7 +235,7 @@
       const vRow = el('div', 'p-field');
       vRow.appendChild(el('label', '', '版本'));
       const vLine = el('div', 'p-sysrow');
-      vLine.innerHTML = '<span>' + (App.VERSION || '') + '</span>';
+      vLine.innerHTML = '<span>' + (App.VERSION || '') + '　题库 ' + (App.getPackVersion() || '-') + ' · ' + Bank.questions().length + ' 题</span>';
       const updBtn = el('button', 'btn', '↻ 刷新到最新版');
       updBtn.style.padding = '4px 10px';
       updBtn.style.fontSize = '12px';

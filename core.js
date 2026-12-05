@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION = 'v1.39.0 · 2026-12-04';
+  const VERSION = 'v1.40.0 · 2026-12-05';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
   const LS_SET = 'kaoyanQuizSettings_v1';
@@ -162,6 +162,7 @@
           }
         } catch (e) {}
 
+        Bank.packVersion = pack.version || '';
         if (pack.vec) Semantic.usePackVectors(pack.vec, pack.sig);
 
         // 只灌一次：灌过之后即使题库被删空，也不再回填
@@ -1309,7 +1310,7 @@
   window.App = {
     VERSION, forceUpdate, Bank, Stats, Settings, Semantic,
     grade, gradeSync, splitPoints, plainText, escapeHtml, shuffle,
-    pickRandom, buildExam, pickFresh, sortQuestions, Recent, Log, buildLogText, buildTrainJsonl, KeyPoints, analyzeFeatures, fixChaptersOnce, exportVectors, parseKeys, keyCoverage, restoreDefaultBank,
+    pickRandom, buildExam, pickFresh, sortQuestions, getPackVersion() { return (Bank.packVersion || '') + ''; }, Recent, Log, buildLogText, buildTrainJsonl, KeyPoints, analyzeFeatures, fixChaptersOnce, exportVectors, parseKeys, keyCoverage, restoreDefaultBank,
     buildDocText, buildDocFile, parseDocText, importQuestions,
     bigrams, literalCoverage
   };
