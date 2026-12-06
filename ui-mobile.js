@@ -499,9 +499,9 @@
   function startQuiz(ids) {
     state.expanded = null;
     state.startedAt = Date.now(); state.elapsed = 0;
-    const pool = Bank.pool(ids, Settings.data);
-    if (!pool.length) { alert('该条件下暂无题目'); return; }
-    state.quiz = App.sortQuestions(App.pickFresh(pool, Math.min(Settings.data.count, pool.length)));
+    const pool = Bank.pool(ids, {});
+    if (!pool.length) { alert('该范围下暂无题目'); return; }
+    state.quiz = App.sortQuestions(pool);
     state.idx = 0; state.results = [];
     state.screen = 'quiz';
     pushScreen('quiz');

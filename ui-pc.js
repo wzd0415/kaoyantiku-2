@@ -1269,9 +1269,9 @@
   }
 
   function startQuiz(ids) {
-    const pool = Bank.pool(ids, Settings.data);
-    if (!pool.length) { alert('该条件下暂无题目'); return; }
-    state.quiz = App.sortQuestions(App.pickFresh(pool, Math.min(Settings.data.count, pool.length)));
+    const pool = Bank.pool(ids, {});            // 不筛题型/原题，也不限题数
+    if (!pool.length) { alert('该范围下暂无题目'); return; }
+    state.quiz = App.sortQuestions(pool);       // 全部题目，按章节/题型/字数
     state.idx = 0; state.results = []; state.answers = {}; state.finished = false;
     state.startedAt = Date.now(); state.elapsed = 0;
     render();
