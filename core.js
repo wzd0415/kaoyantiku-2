@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VERSION = 'v1.41.0 · 2026-12-06';
+  const VERSION = 'v1.41.2 · 2026-12-07';
   const LS_BANK = 'kaoyanQuizBank_v3';
   const LS_STATS = 'kaoyanQuizStats_v1';
   const LS_SET = 'kaoyanQuizSettings_v1';
@@ -232,6 +232,11 @@
   async function restoreDefaultBank() {
     // ① 内存里有原始包文本 → 直接解析重建（约 2ms，不联网）
     let pack = Bank.defaultPackRaw ? JSON.parse(Bank.defaultPackRaw) : null;
+
+    // ② 内置题库（随应用打包，file:// 也能用）
+    if (!pack && typeof window !== 'undefined' && window.__KQ_DEFAULT_BANK) {
+      pack = JSON.parse(JSON.stringify(window.__KQ_DEFAULT_BANK));
+    }
     if (!pack) {
       try {
         const res = await fetch('./bank-pack.json', { cache: 'no-cache' });
